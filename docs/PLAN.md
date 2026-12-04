@@ -311,7 +311,7 @@ decision row, never a silently loosened threshold).
 | M15c | E — the gap-closing pass | dead space between rooms along a corridor | **closed 2026-09-20: not needed**, measured; gate 8 keeps it so |
 | M16 | D — sequence pair + annealing `seqpair` | 20–60 coupled rooms per level | **gate failed 2026-09-21** (allowed, §4.0): encoding and packer delivered and tested, generator not registered, see §5 |
 | M17 | Brief programmes and the L0 dataset | benchmarks per building type; data for learning | **done 2026-10-04**, gate 14 green |
-| M18 | Step environment and derivation tracer | a separate repository trains a small transformer on the beam's moves and needs the legal moves at every step | planned 2026-11-29; built 2026-12-03 on `m18-step-tracer` (from `m25-field`) |
+| M18 | Step environment and derivation tracer | a separate repository trains a small transformer on the beam's moves and needs the legal moves at every step | **done 2026-12-04**, gate 39 of 39 green (M20 17 of 17); on `m18-step-tracer` (from `m25-field`) |
 | L1–L3 | Learning on graphs (research track) | only after M12 or M16 provides a decoder | parked |
 
 #### M9 — topologicpy on the pinned version (≈ 2 days)
