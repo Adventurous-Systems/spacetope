@@ -81,9 +81,15 @@ def redimension(brief: Brief, placement: dict[str, Box], door_mm: int = 900, tim
             m.Add(d >= var - nom); m.Add(d >= nom - var)
             dev_terms.append(d * (1_000_000 // nom))  # fractional deviation, same metric as score.deviation
     m.Minimize(w_perim * (W + L) + w_dev * sum(dev_terms))
+    # Deterministic (M18): with four workers the first to finish won, and where optima tie (same objective,
+    # different boxes) the layout returned changed from run to run. One worker, a fixed seed and a deterministic
+    # time limit return the same layout for the same input. The wall-clock limit is only a guard: on the
+    # fixtures every solve ends at the optimum in under 0.02 s (measured 2026-12-04).
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit
-    solver.parameters.num_workers = 4
+    solver.parameters.num_workers = 1
+    solver.parameters.random_seed = 0
+    solver.parameters.max_deterministic_time = time_limit
+    solver.parameters.max_time_in_seconds = 10 * time_limit
     status = solver.Solve(m)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None
