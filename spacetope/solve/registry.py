@@ -6,11 +6,12 @@ from .cpsat import cpsat_generator
 from .dual import NotPlanar, WillNotTile, dual_generator
 
 
-def _beam(brief, params, seed):
+def _beam(brief, params, seed, derivations=None):
+    """`derivations`, when a list, receives one derivation per returned option (M18)."""
     p = BeamParams(**(params or {}))
     if (brief.levels or 1) > 1 or brief.envelope:
-        return beam_multilevel(brief, p, seed)
-    return beam_search(brief, p, seed)
+        return beam_multilevel(brief, p, seed, derivations=derivations)
+    return beam_search(brief, p, seed, derivations=derivations)
 
 
 class GeneratorUnsupported(ValueError):

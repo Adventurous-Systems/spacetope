@@ -311,6 +311,7 @@ decision row, never a silently loosened threshold).
 | M15c | E — the gap-closing pass | dead space between rooms along a corridor | **closed 2026-09-20: not needed**, measured; gate 8 keeps it so |
 | M16 | D — sequence pair + annealing `seqpair` | 20–60 coupled rooms per level | **gate failed 2026-09-21** (allowed, §4.0): encoding and packer delivered and tested, generator not registered, see §5 |
 | M17 | Brief programmes and the L0 dataset | benchmarks per building type; data for learning | **done 2026-10-04**, gate 14 green |
+| M18 | Step environment and derivation tracer | a separate repository trains a small transformer on the beam's moves and needs the legal moves at every step | planned 2026-11-29; built 2026-12-03 on `m18-step-tracer` (from `m25-field`) |
 | L1–L3 | Learning on graphs (research track) | only after M12 or M16 provides a decoder | parked |
 
 #### M9 — topologicpy on the pinned version (≈ 2 days)
@@ -423,6 +424,49 @@ documented in `docs/PROGRAMMES.md` (tracked, unlike the dated notes).
 Gate `test_m17.py`, all three lines met: 100 sampled briefs per programme validate; the frontage reading
 predicts a hard brief; ≥ 5,000 pre-verified rows per hour. `synth.py` stays rather than being replaced, since
 the M6 and M16 records depend on the briefs it draws.
+
+#### M18 — Step environment and derivation tracer (≈ 1 week)
+
+**Why.** A separate repository trains a small transformer to choose the beam's moves itself, under a mask of the
+legal moves. It needs three things the beam computes but does not expose: a name for each move, the legal set at
+every step, and the move sequence behind each option. The rule of this milestone is that **the beam's results do
+not change**: everything added is a read-out of what it already does. Built on a branch from `m25-field`, so the
+"results unchanged" baseline is taken there.
+
+Build:
+- **Named offsets.** `named_offsets_for` returns `(offset, kind, ref)`; `offsets_for` keeps its signature and
+  output, built on it. Kinds in priority order (`beam.ALIGN_KINDS`): `start`, `end`, `centre`, `door_hi`,
+  `door_lo`, then for each co-planar box `flush_lo`, `flush_hi`, `flush_lo_out`, `flush_hi_out` (with that box as
+  `ref`), then `stretch_hi`, `stretch_lo` on a stretchable corridor. The first kind in this order names an offset.
+- **Move descriptor.** `Move(space, host, side, rot, align, ref, pass_)`; `pass_` is `partner`, `any`, `graze` or
+  `seed` (the first space of a level with nothing fixed). `moves_named` returns `(Move, placement)` pairs;
+  `moves` returns what it always returned, built on it.
+- **Parent pointers.** `State.moves`, extended by `extend_state(..., move=)`. Dedupe by `key` is unchanged.
+- **Derivations out.** `beam_search(..., derivations=)`, `beam_multilevel(..., derivations=)` and the registry's
+  `beam` take a list and receive one entry per returned option (`beam.derivation_entry`): brief, seed, effective
+  `BeamParams`, and per level its seed, space order, fixed cores, placed boxes and moves; the option before
+  re-dimensioning; its signature after.
+- **Step environment.** `spacetope/step.py`: `StepEnv(brief, params, seed)` with `reset`, `legal`,
+  `legal_moves`, `step`, `undo`, `done`, `placement`, `space_to_place`, `level`, `option`. It uses the beam's own
+  ordering, tight corridors, envelope, cores-first stacking and per-level seeds. No topologicpy.
+- **Bench.** `bench.py --trace DIR` writes `DIR/<fixture>_<seed>.jsonl`, one derivation per line.
+- **Re-dimensioning made deterministic (the one change to results, decided 2026-12-04).** `redim.redimension`
+  ran CP-SAT on 4 workers and returned the first worker's optimum; where optima tie (same objective, different
+  boxes) the option changed from run to run. Measured on identical input: 1 of 72 single-level options gave
+  different boxes and a different signature over 10 runs (`gallery_rich`, seed 4). Every fixture solve ends at
+  the optimum in under 0.02 s, and 1 and 4 workers reach the same objective on all 80 solves. Now: 1 worker,
+  `random_seed = 0`, `max_deterministic_time = time_limit`, wall clock 10 × as a guard; 0 of 80 options vary over
+  10 runs. New baselines on 5d83090 with this change alone: `tests/gates/m20_beam_reference.json`,
+  `tests/gates/m18_beam_reference.json`, `bench/history/2026-12-04_redim_deterministic.csv` (the earlier
+  `2026-12-03_m18_before.csv` is kept as the record).
+
+Gate `tests/gates/test_m18.py`: results unchanged (scoreboard rows against
+`bench/history/2026-12-04_redim_deterministic.csv`, timings excluded, rows matched on generator, fixture and
+seed as `bench.py` writes them, and placement hashes for every fixture and seeds 0–4
+against `tests/gates/m18_beam_reference.json`); `offsets_for` unchanged on 1,000 recorded calls; every
+derivation of every fixture and seed replays through `StepEnv` to the beam's placement and option exactly;
+`legal_moves` equals `moves` along 50 random walks per fixture; 1,000 steps each undone restore the state;
+multi-level derivations replay with cores identical across levels; `spacetope.step` imports no topologicpy.
 
 #### Learning L1–L3 (research, parked)
 

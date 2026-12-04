@@ -8,7 +8,7 @@ integer interval test; topologicpy is never called here.
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 
 from .. import affinity as _aff
 from ..brief import Brief, CIRCULATION, Space
@@ -44,6 +44,36 @@ class BeamParams:
     affinity_order: bool = True    # spaces joined by stack/touch group affinities are placed as one run after the corridors (M20)
 
 
+@dataclass(frozen=True)
+class Move:
+    """One move of the beam, named (M18): attach `space` to `host` on `side`, turned or not, at alignment `align`
+    (with the co-planar space `ref` for the flush kinds), produced by pass `pass_` of `moves`: `partner`
+    (required partners first), `any` (any placed space), `graze` (door pairs allowed to graze; also the last
+    resort that drops hard affinity rules). The first space of a level with nothing fixed is a `seed` move: no
+    host, only its turn. A read-out of what the beam already does; it changes no placement."""
+    space: str
+    host: str | None
+    side: str | None
+    rot: bool
+    align: str | None
+    ref: str | None
+    pass_: str
+
+    def to_dict(self) -> dict:
+        return {"space": self.space, "host": self.host, "side": self.side, "rot": self.rot, "align": self.align,
+                "ref": self.ref, "pass": self.pass_}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Move":
+        return cls(d["space"], d["host"], d["side"], bool(d["rot"]), d["align"], d["ref"], d["pass"])
+
+
+# Alignment kinds in priority order (M18): when two give the same offset, the first names it. The `_out` kinds
+# put the space end to end beyond a co-planar neighbour; the `stretch` kinds stretch a corridor to reach it.
+ALIGN_KINDS = ("start", "end", "centre", "door_hi", "door_lo", "flush_lo", "flush_hi", "flush_lo_out", "flush_hi_out",
+               "stretch_hi", "stretch_lo")
+
+
 @dataclass
 class State:
     placed: dict[str, Box]
@@ -56,6 +86,7 @@ class State:
     dev_sum: float = 0.0
     aff: float = 0.0               # affinity term of the score (M20); 0 on briefs without searchable affinities
     hits: frozenset = frozenset()  # indices of the affinity items met so far (M20)
+    moves: tuple = ()              # the named moves that built this state (M18); never read by the search
 
 
 class AffinityTerms:
@@ -163,7 +194,11 @@ class AffinityTerms:
         return self.must_touch.get(name, {}).get(other, 0)
 
     def stack_boxes(self, name: str) -> list[Box]:
-        return [self.below[o] for o in sorted(self.stack_with.get(name, ())) if o in self.below]
+        return [self.below[o] for o in self.stack_names(name)]
+
+    def stack_names(self, name: str) -> list[str]:
+        """The spaces below whose boxes `stack_boxes` returns, in the same order (M18)."""
+        return [o for o in sorted(self.stack_with.get(name, ())) if o in self.below]
 
     def group_run(self, order: list[Space]) -> list[Space]:
         """Rooms joined by stack / touch-group affinities, as one consecutive run right after the corridors and
@@ -233,9 +268,16 @@ def state_from_placed(brief: Brief, placed: dict[str, Box], p: BeamParams, ref_p
 
 
 def extend_state(brief: Brief, parent: State, new: dict[str, Box], name: str, p: BeamParams, ref_planes=None,
-                 aff: "AffinityTerms | None" = None) -> State:
+                 aff: "AffinityTerms | None" = None, move: Move | None = None) -> State:
     """Score `new` = parent.placed + box `name` incrementally. Falls back to a full evaluation when
-    an existing box changed (corridor stretch)."""
+    an existing box changed (corridor stretch). `move`, when given, is appended to the state's history (M18)."""
+    st = _extend_state(brief, parent, new, name, p, ref_planes, aff)
+    st.moves = parent.moves + (move,) if move is not None else parent.moves
+    return st
+
+
+def _extend_state(brief: Brief, parent: State, new: dict[str, Box], name: str, p: BeamParams, ref_planes=None,
+                  aff: "AffinityTerms | None" = None) -> State:
     for n, b in parent.placed.items():
         if new[n] != b:
             return state_from_placed(brief, new, p, ref_planes, aff)   # full recompute, affinity term included
@@ -429,16 +471,39 @@ def offsets_for(target: Box, other_boxes: list[Box], axis: str, length: int, min
                 plane: tuple[str, int] | None = None) -> list[int]:
     """Alignment offsets along `axis`: target ends, centre, door-minimum overlaps, and the ends of
     boxes that already sit on the same plane (corner alignment with co-planar neighbours only)."""
+    return [off for off, _, _ in named_offsets_for(target, other_boxes, axis, length, min_overlap, plane)]
+
+
+def _offset_names(target: Box, other_boxes: list[Box], axis: str, length: int, min_overlap: int,
+                  plane: tuple[str, int] | None = None, names: list | None = None) -> dict[int, tuple[str, object]]:
+    """Every candidate offset with the first (kind, ref) in priority order that gives it (M18). Unfiltered."""
     lo, hi = target.interval(axis)
-    cands = {lo, hi - length, lo + (hi - lo - length) // 2, hi - min_overlap, lo + min_overlap - length}
-    for b in other_boxes:
+    found: dict[int, tuple[str, object]] = {}
+    for off, kind in ((lo, "start"), (hi - length, "end"), (lo + (hi - lo - length) // 2, "centre"),
+                      (hi - min_overlap, "door_hi"), (lo + min_overlap - length, "door_lo")):
+        found.setdefault(off, (kind, None))
+    coplanar = []
+    for i, b in enumerate(other_boxes):
         if plane is not None:
             pax, pc = plane
             if b.interval(pax)[0] != pc and b.interval(pax)[1] != pc:
                 continue
-        blo, bhi = b.interval(axis)
-        cands.update({blo, bhi, blo - length, bhi - length})
-    return sorted(c for c in cands if overlap_len((c, c + length), (lo, hi)) >= min_overlap)
+        coplanar.append((names[i] if names is not None else i, *b.interval(axis)))
+    for kind, f in (("flush_lo", lambda blo, bhi: blo), ("flush_hi", lambda blo, bhi: bhi - length),
+                    ("flush_lo_out", lambda blo, bhi: blo - length), ("flush_hi_out", lambda blo, bhi: bhi)):
+        for ref, blo, bhi in coplanar:
+            found.setdefault(f(blo, bhi), (kind, ref))
+    return found
+
+
+def named_offsets_for(target: Box, other_boxes: list[Box], axis: str, length: int, min_overlap: int,
+                      plane: tuple[str, int] | None = None, names: list | None = None) -> list[tuple[int, str, object]]:
+    """`offsets_for` with a name per offset (M18): `(offset, kind, ref)`, sorted by offset. `kind` is the first of
+    ALIGN_KINDS that gives the offset; `ref` is the co-planar box a flush kind lines up with (its name from
+    `names`, else its index in `other_boxes`), None otherwise. Same offsets as `offsets_for`, in the same order."""
+    lo, hi = target.interval(axis)
+    found = _offset_names(target, other_boxes, axis, length, min_overlap, plane, names)
+    return [(c, *found[c]) for c in sorted(found) if overlap_len((c, c + length), (lo, hi)) >= min_overlap]
 
 
 def stretch_corridor(cor: Box, axis: str, need: tuple[int, int], band: tuple[int, int]) -> Box | None:
@@ -458,7 +523,14 @@ def moves(brief: Brief, state: State, space: Space, p: BeamParams, height: int |
           envelope: dict[str, int] | None = None, context: list[Box] | None = None,
           level_z: int | None = None, tight: dict[str, int] | None = None,
           aff: AffinityTerms | None = None) -> list[dict[str, Box]]:
-    out: list[dict[str, Box]] = []
+    return [new for _, new in moves_named(brief, state, space, p, height, envelope, context, level_z, tight, aff)]
+
+
+def moves_named(brief: Brief, state: State, space: Space, p: BeamParams, height: int | None = None,
+                envelope: dict[str, int] | None = None, context: list[Box] | None = None,
+                level_z: int | None = None, tight: dict[str, int] | None = None,
+                aff: AffinityTerms | None = None) -> list[tuple[Move, dict[str, Box]]]:
+    """The placements `moves` returns, in the same order, each with its `Move` (M18)."""
     placed = state.placed
     orientations = [False, True] if (p.rotate and space.w != space.l) else [False]
     others = list(placed.values())
@@ -467,26 +539,37 @@ def moves(brief: Brief, state: State, space: Space, p: BeamParams, height: int |
         partners |= aff.partners(space.name)       # a `must touch` pair attaches like a required pair (M20)
     restrict = p.attach_required_first and bool(partners & set(placed))
     targets = [n for n in placed if n in partners] if restrict else list(placed)
-    out = _moves_to(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z, tight=tight, aff=aff)
+    out = _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z,
+                          tight=tight, aff=aff, pass_="partner" if restrict else "any")
     if not out and restrict:  # required partner has no free face: fall back to any placed space
-        out = _moves_to(brief, state, space, p, [n for n in placed if n not in partners], others, orientations, height, envelope, context, level_z, tight=tight, aff=aff)
+        out = _moves_to_named(brief, state, space, p, [n for n in placed if n not in partners], others, orientations,
+                              height, envelope, context, level_z, tight=tight, aff=aff, pass_="any")
     if not out:  # last resort: allow a door pair to graze, which door planning will then report
-        out = _moves_to(brief, state, space, p, list(placed), others, orientations, height, envelope, context, level_z,
-                        enforce_doors=False, tight=tight, aff=aff)
+        out = _moves_to_named(brief, state, space, p, list(placed), others, orientations, height, envelope, context,
+                              level_z, enforce_doors=False, tight=tight, aff=aff, pass_="graze")
     if not out and aff is not None and aff.has_hard_rules():
         # every move broke a hard rule: keep the beam alive and let the `affinities` check (the backstop) decide
-        out = _moves_to(brief, state, space, p, list(placed), others, orientations, height, envelope, context, level_z,
-                        enforce_doors=False, tight=tight, aff=aff, hard=False)
+        out = _moves_to_named(brief, state, space, p, list(placed), others, orientations, height, envelope, context,
+                              level_z, enforce_doors=False, tight=tight, aff=aff, hard=False, pass_="graze")
     return out
 
 
 def _moves_to(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z=None,
               enforce_doors=True, tight=None, aff=None, hard=True) -> list[dict[str, Box]]:
-    out: list[dict[str, Box]] = []
+    return [new for _, new in _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope,
+                                              context, level_z, enforce_doors, tight, aff, hard)]
+
+
+def _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z=None,
+                    enforce_doors=True, tight=None, aff=None, hard=True, pass_="any") -> list[tuple[Move, dict[str, Box]]]:
+    out: list[tuple[Move, dict[str, Box]]] = []
     placed = state.placed
+    # names of `others` for the flush kinds' reference space: `moves` passes list(placed.values())
+    other_names = list(placed) if len(others) == len(placed) else [None] * len(others)
     stack_boxes = aff.stack_boxes(space.name) if aff is not None else ()
     if stack_boxes:
         others = list(others) + stack_boxes       # a stack partner on the level below offers its edges as alignment positions
+        other_names = other_names + aff.stack_names(space.name)
     for pname in targets:
         pbox = placed[pname]
         pspace = brief.space(pname)
@@ -517,10 +600,15 @@ def _moves_to(brief, state, space, p, targets, others, orientations, height, env
                 target = pbox
                 plane_axis = "x" if side in ("+x", "-x") else "y"
                 plane_coord = x if side in ("+x", "-x") else y
-                cand_offsets = offsets_for(target, others, axis, length, min_ov, (plane_axis, plane_coord + (sw if side == "-x" else sl if side == "-y" else 0)))
+                plane = (plane_axis, plane_coord + (sw if side == "-x" else sl if side == "-y" else 0))
+                named = _offset_names(target, others, axis, length, min_ov, plane, other_names)
+                lo_t, hi_t = target.interval(axis)
+                cand_offsets = sorted(c for c in named if overlap_len((c, c + length), (lo_t, hi_t)) >= min_ov)
                 if stretchable:
                     lo, hi = pbox.interval(axis)
                     cand_offsets = sorted(set(cand_offsets) | {hi, lo - length})
+                    named.setdefault(hi, ("stretch_hi", None))
+                    named.setdefault(lo - length, ("stretch_lo", None))
                 for off in cand_offsets:
                     if side in ("+x", "-x"):
                         box = Box(x, off, z, sw, sl, sh)
@@ -559,7 +647,8 @@ def _moves_to(brief, state, space, p, targets, others, orientations, height, env
                         bb = bounds(list(new.values()) + (context or []))
                         if bb.w > envelope["w"] or bb.l > envelope["l"]:
                             continue
-                    out.append(new)
+                    kind, ref = named[off]
+                    out.append((Move(space.name, pname, side, rot, kind, ref, pass_), new))
     return out
 
 
@@ -569,19 +658,15 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
                 envelope: dict[str, int] | None = None, height: int | None = None, z0: int = 0,
                 normalise_output: bool = True, redim: bool | None = None,
                 scorer=None, trace: list | None = None, batch_scorer=None,
-                below: dict[str, Box] | None = None) -> list[dict[str, Box]]:
+                below: dict[str, Box] | None = None, derivations: list | None = None) -> list[dict[str, Box]]:
     """Place `spaces` (default: all) one by one. `fixed` boxes are pre-placed (cores on this level);
     `context` boxes (other levels) only count towards the envelope bounding box.
     `scorer(brief, state, progress, ref_planes) -> float` replaces the hand-weighted score (M6).
     `trace`, when a list, receives one entry per step: the full candidate pool before truncation.
     `batch_scorer(brief, states, progress, ref_planes) -> list[float]` scores a whole pool in one call (GNN).
-    `below`: the finished level underneath, by name, so affinities that reach across levels can be judged (M20)."""
-    p = params or BeamParams()
-    if any(s.program == "corridor" and s.wishes.get("segment") for s in brief.spaces) and p.w_access < p.w_required:
-        # On a chained spine a room names no corridor, so reaching one by a door *is* the requirement and carries
-        # the weight a required contact would. Without this the search prefers a room anywhere (0) over stretching a
-        # segment to take it (a corridor's length deviation costs more than access was worth) — measured (M15b).
-        p = replace(p, w_access=p.w_required)
+    `below`: the finished level underneath, by name, so affinities that reach across levels can be judged (M20).
+    `derivations`, when a list, receives one entry per returned option, in order (M18): see `derivation_entry`."""
+    p = effective_params(brief, params or BeamParams())
     rng = random.Random(seed)
     order = order_spaces(brief, rng, spaces)
     aff = AffinityTerms.of(brief, p, below)
@@ -599,9 +684,10 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
         rest = order
     else:
         first = order[0]
-        for rot in ([False, True] if (p.rotate and first.w != first.l) else [False]):
-            w, l, h = dims(first, rot, height, tight.get(first.name))
-            beam.append(state_from_placed(brief, {first.name: Box(0, 0, z0, w, l, h)}, p, ref_planes, aff))
+        for mv, pl in seed_moves(first, p, height, tight, z0):
+            st = state_from_placed(brief, pl, p, ref_planes, aff)
+            st.moves = (mv,)
+            beam.append(st)
         rest = order[1:]
     for step, space in enumerate(rest, start=1):
         pool: dict[frozenset, State] = {}
@@ -613,8 +699,8 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
         if batch_scorer is not None:
             cands: dict[frozenset, State] = {}
             for st in beam:
-                for new in moves(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff):
-                    ns = extend_state(brief, st, new, space.name, p, ref_planes, aff)
+                for mv, new in moves_named(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff):
+                    ns = extend_state(brief, st, new, space.name, p, ref_planes, aff, move=mv)
                     if ns.key not in cands or cands[ns.key].score < ns.score:
                         cands[ns.key] = ns   # dedupe on the hand score first; the batch scorer then ranks the survivors
             if cands:
@@ -626,8 +712,8 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
                     pool[ns.key] = ns
         else:
             for st in beam:
-                for new in moves(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff):
-                    ns = extend_state(brief, st, new, space.name, p, ref_planes, aff)
+                for mv, new in moves_named(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff):
+                    ns = extend_state(brief, st, new, space.name, p, ref_planes, aff, move=mv)
                     ns.score += rng.uniform(-p.jitter, p.jitter)
                     if p.w_frontage:
                         ns.score -= p.w_frontage * frontage_shortfall(brief, ns.placed, rest[step:], envelope)
@@ -639,16 +725,62 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
             trace.append({"step": step, "progress": progress, "ref_planes": ref_planes, "pool": list(pool.values())})
         beam = sorted(pool.values(), key=lambda s: -s.score)[:p.beam_width]
     beam.sort(key=lambda s: -s.score)
-    results = [normalise(st.placed) if normalise_output else dict(st.placed) for st in beam[:p.k]]
-    if (p.redim if redim is None else redim):
-        from .redim import redimension
-        if _aff.has_hard(brief):
-            # redimensioning keeps contacts and separations but not the 0.9 m a `touch` needs: keep the placement
-            # before it when the resized one misses a hard wish (M20)
-            results = [_redim_keeping_hard(brief, pl, redimension) for pl in results]
-        else:
-            results = [redimension(brief, pl) or pl for pl in results]
+    before = [normalise(st.placed) if normalise_output else dict(st.placed) for st in beam[:p.k]]
+    results = redim_all(brief, before) if (p.redim if redim is None else redim) else before
+    if derivations is not None:
+        for st, pre, res in zip(beam[:p.k], before, results):
+            derivations.append(derivation_entry(brief, seed, p, order, fixed or {}, st, pre, res))
     return results
+
+
+def redim_all(brief: Brief, placements: list[dict[str, Box]]) -> list[dict[str, Box]]:
+    """Re-dimension finished placements the way `beam_search` does (factored out for `StepEnv`, M18)."""
+    from .redim import redimension
+    if _aff.has_hard(brief):
+        # redimensioning keeps contacts and separations but not the 0.9 m a `touch` needs: keep the placement
+        # before it when the resized one misses a hard wish (M20)
+        return [_redim_keeping_hard(brief, pl, redimension) for pl in placements]
+    return [redimension(brief, pl) or pl for pl in placements]
+
+
+def effective_params(brief: Brief, p: BeamParams) -> BeamParams:
+    """The parameters `beam_search` actually runs with on this brief (factored out for `StepEnv`, M18)."""
+    if any(s.program == "corridor" and s.wishes.get("segment") for s in brief.spaces) and p.w_access < p.w_required:
+        # On a chained spine a room names no corridor, so reaching one by a door *is* the requirement and carries
+        # the weight a required contact would. Without this the search prefers a room anywhere (0) over stretching a
+        # segment to take it (a corridor's length deviation costs more than access was worth) — measured (M15b).
+        p = replace(p, w_access=p.w_required)
+    return p
+
+
+def seed_moves(first: Space, p: BeamParams, height: int | None, tight: dict[str, int], z0: int
+               ) -> list[tuple[Move, dict[str, Box]]]:
+    """The first space of a level with nothing fixed, at the origin, in each turn the beam tries (M18)."""
+    out = []
+    for rot in ([False, True] if (p.rotate and first.w != first.l) else [False]):
+        w, l, h = dims(first, rot, height, tight.get(first.name))
+        out.append((Move(first.name, None, None, rot, None, None, "seed"), {first.name: Box(0, 0, z0, w, l, h)}))
+    return out
+
+
+def box_list(b: Box) -> list[int]:
+    return [b.x, b.y, b.z, b.w, b.l, b.h]
+
+
+def derivation_entry(brief: Brief, seed: int, p: BeamParams, order: list[Space], fixed: dict[str, Box], st: State,
+                     before: dict[str, Box], after: dict[str, Box]) -> dict:
+    """One option's derivation (M18). `levels` holds one entry here; `beam_multilevel` joins one per level.
+    Per level: its seed, the space order, the boxes fixed before it starts (cores; never moves), the boxes its
+    moves placed (raw, before normalising) and the moves. `placement` is the option before re-dimensioning;
+    `signature` is the option's after it. Boxes are [x, y, z, w, l, h] in integer millimetres."""
+    from ..placement import assembly_from_placement
+    level = {"level": 0, "seed": seed, "order": [s.name for s in order], "fixed": {n: box_list(b) for n, b in fixed.items()},
+             "placed": {n: box_list(b) for n, b in st.placed.items() if n not in fixed}, "moves": list(st.moves)}
+    return {"brief": brief.name, "seed": seed, "params": asdict(p), "levels": [level],
+            "placement": {n: box_list(b) for n, b in before.items()},
+            # one level of a multi-level brief is not a whole placement: beam_multilevel signs the joined option
+            "signature": [list(c) for c in assembly_from_placement(brief, after).signature()]
+            if len(after) == len(brief.spaces) else None}
 
 
 def _must_pairs(aff: AffinityTerms | None) -> list[tuple[str, str]]:
