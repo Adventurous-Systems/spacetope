@@ -35,6 +35,11 @@ class CpsatParams:
     per_solve_min: float = 3.0
     per_solve_max: float = 60.0     # CP-SAT rarely proves optimality on 30+ rooms; stop improving after this
     workers: int = 8
+    # The K solves use CP-SAT's interleaved parallel search, and every budget below is in CP-SAT's deterministic
+    # time units instead of wall-clock seconds; the wall clock is kept only as a guard, at 10 times. Off by
+    # default, so existing results do not change. Repeat runs then agree on an idle machine but NOT under load
+    # (OR-Tools 9.15 returns different tied optima; measured 2026-12-04): a corpus stores the layouts instead.
+    deterministic: bool = False
     w_dev: int = 1                  # per (fractional deviation * 1e6)
     w_perim: int = 20               # per mm of W + L
     rotate: bool = True
@@ -548,26 +553,39 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
     statuses: list[str] = []
     seen: set = set()
     status_name = "UNKNOWN"
-    for i in range(p.k):
-        remaining = p.time_limit - (time.perf_counter() - t_start)
-        if remaining <= 0:
-            break
+    det_used = 0.0  # deterministic time spent so far (deterministic mode)
+
+    def remaining_budget() -> float:
+        return p.time_limit - (det_used if p.deterministic else time.perf_counter() - t_start)
+
+    def new_solver(seconds: float, i: int) -> cp_model.CpSolver:
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = min(p.per_solve_max, max(p.per_solve_min, remaining / max(1, p.k - i)))
         solver.parameters.num_workers = p.workers
         solver.parameters.random_seed = seed + i
+        if p.deterministic:
+            solver.parameters.interleave_search = True
+            solver.parameters.max_deterministic_time = seconds
+            solver.parameters.max_time_in_seconds = 10 * seconds
+        else:
+            solver.parameters.max_time_in_seconds = seconds
+        return solver
+
+    for i in range(p.k):
+        remaining = remaining_budget()
+        if remaining <= 0:
+            break
+        solver = new_solver(min(p.per_solve_max, max(p.per_solve_min, remaining / max(1, p.k - i))), i)
         st = solver.Solve(m)
+        det_used += solver.ResponseProto().deterministic_time
         status_name = solver.StatusName(st)
         if st == cp_model.UNKNOWN and not placements:
             # PLAN M10: no option yet and this share ran out. Splitting the budget k ways must not cost the first
             # option: spend what is left on finding one, and stop at the first solution so later solves keep time.
-            remaining = p.time_limit - (time.perf_counter() - t_start)
+            remaining = remaining_budget()
             if remaining > p.per_solve_min:
-                solver = cp_model.CpSolver()
-                solver.parameters.max_time_in_seconds = remaining
-                solver.parameters.num_workers = p.workers
-                solver.parameters.random_seed = seed + i
+                solver = new_solver(remaining, i)
                 st = solver.Solve(m, _StopAtFirst())
+                det_used += solver.ResponseProto().deterministic_time
                 status_name = solver.StatusName(st)
         statuses.append(status_name)
         if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -597,5 +615,6 @@ def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0) -> 
         bp = BeamParams(k=1, beam_width=8)
         seeds = beam_multilevel(brief, bp, seed) if ((brief.levels or 1) > 1 or brief.envelope) else beam_search(brief, bp, seed)
         hint = seeds[0] if seeds else None
-        cp.time_limit = max(p_min := cp.per_solve_min, cp.time_limit - (time.perf_counter() - t0) - 1.0)  # warm start counts
+        if not cp.deterministic:  # the warm start's wall time counts against a wall-clock budget only
+            cp.time_limit = max(p_min := cp.per_solve_min, cp.time_limit - (time.perf_counter() - t0) - 1.0)  # warm start counts
     return solve_cpsat(brief, cp, seed, hint=hint).placements

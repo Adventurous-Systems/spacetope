@@ -58,20 +58,28 @@ class Move:
     align: str | None
     ref: str | None
     pass_: str
+    offset: int | None = None  # align == "offset" only (M30 part E): steps of OFFSET_STEP_MM from the host's low end
 
     def to_dict(self) -> dict:
-        return {"space": self.space, "host": self.host, "side": self.side, "rot": self.rot, "align": self.align,
-                "ref": self.ref, "pass": self.pass_}
+        d = {"space": self.space, "host": self.host, "side": self.side, "rot": self.rot, "align": self.align,
+             "ref": self.ref, "pass": self.pass_}
+        if self.offset is not None:  # beam moves never carry it, so their records are unchanged
+            d["offset"] = self.offset
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "Move":
-        return cls(d["space"], d["host"], d["side"], bool(d["rot"]), d["align"], d["ref"], d["pass"])
+        return cls(d["space"], d["host"], d["side"], bool(d["rot"]), d["align"], d["ref"], d["pass"], d.get("offset"))
 
 
 # Alignment kinds in priority order (M18): when two give the same offset, the first names it. The `_out` kinds
 # put the space end to end beyond a co-planar neighbour; the `stretch` kinds stretch a corridor to reach it.
 ALIGN_KINDS = ("start", "end", "centre", "door_hi", "door_lo", "flush_lo", "flush_hi", "flush_lo_out", "flush_hi_out",
                "stretch_hi", "stretch_lo")
+# M30 part E: a position that no kind above names (a `cpsat` layout, a drawing) is an `offset` move, at a whole number
+# of these steps from the host's low end along the shared face. The beam never makes one; `derive` and `StepEnv` ask for
+# them by name (`moves_named(..., at=)`).
+OFFSET_STEP_MM = 100
 
 
 @dataclass
@@ -529,8 +537,12 @@ def moves(brief: Brief, state: State, space: Space, p: BeamParams, height: int |
 def moves_named(brief: Brief, state: State, space: Space, p: BeamParams, height: int | None = None,
                 envelope: dict[str, int] | None = None, context: list[Box] | None = None,
                 level_z: int | None = None, tight: dict[str, int] | None = None,
-                aff: AffinityTerms | None = None) -> list[tuple[Move, dict[str, Box]]]:
-    """The placements `moves` returns, in the same order, each with its `Move` (M18)."""
+                aff: AffinityTerms | None = None, at: dict | None = None) -> list[tuple[Move, dict[str, Box]]]:
+    """The placements `moves` returns, in the same order, each with its `Move` (M18).
+
+    `at` (M30 part E; None for the beam) asks for `offset` moves instead of the named ones: {(host, side): steps}, each
+    step a whole number of OFFSET_STEP_MM from the host's low end along the face. A step where a named move is
+    offered is skipped (that move is named). The passes and every other check are the beam's."""
     placed = state.placed
     orientations = [False, True] if (p.rotate and space.w != space.l) else [False]
     others = list(placed.values())
@@ -540,17 +552,17 @@ def moves_named(brief: Brief, state: State, space: Space, p: BeamParams, height:
     restrict = p.attach_required_first and bool(partners & set(placed))
     targets = [n for n in placed if n in partners] if restrict else list(placed)
     out = _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z,
-                          tight=tight, aff=aff, pass_="partner" if restrict else "any")
+                          tight=tight, aff=aff, pass_="partner" if restrict else "any", at=at)
     if not out and restrict:  # required partner has no free face: fall back to any placed space
         out = _moves_to_named(brief, state, space, p, [n for n in placed if n not in partners], others, orientations,
-                              height, envelope, context, level_z, tight=tight, aff=aff, pass_="any")
+                              height, envelope, context, level_z, tight=tight, aff=aff, pass_="any", at=at)
     if not out:  # last resort: allow a door pair to graze, which door planning will then report
         out = _moves_to_named(brief, state, space, p, list(placed), others, orientations, height, envelope, context,
-                              level_z, enforce_doors=False, tight=tight, aff=aff, pass_="graze")
+                              level_z, enforce_doors=False, tight=tight, aff=aff, pass_="graze", at=at)
     if not out and aff is not None and aff.has_hard_rules():
         # every move broke a hard rule: keep the beam alive and let the `affinities` check (the backstop) decide
         out = _moves_to_named(brief, state, space, p, list(placed), others, orientations, height, envelope, context,
-                              level_z, enforce_doors=False, tight=tight, aff=aff, hard=False, pass_="graze")
+                              level_z, enforce_doors=False, tight=tight, aff=aff, hard=False, pass_="graze", at=at)
     return out
 
 
@@ -561,7 +573,7 @@ def _moves_to(brief, state, space, p, targets, others, orientations, height, env
 
 
 def _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z=None,
-                    enforce_doors=True, tight=None, aff=None, hard=True, pass_="any") -> list[tuple[Move, dict[str, Box]]]:
+                    enforce_doors=True, tight=None, aff=None, hard=True, pass_="any", at=None) -> list[tuple[Move, dict[str, Box]]]:
     out: list[tuple[Move, dict[str, Box]]] = []
     placed = state.placed
     # names of `others` for the flush kinds' reference space: `moves` passes list(placed.values())
@@ -574,12 +586,16 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
         pbox = placed[pname]
         pspace = brief.space(pname)
         for side in HSIDES:
+            if at is not None and (pname, side) not in at:
+                continue
             for rot in orientations:
                 sw, sl, sh = dims(space, rot, height, (tight or {}).get(space.name))
+                blocked = False                                           # tight corridor: narrow side on only (M15)
                 if tight and pname in tight and space.program != "corridor" and sw != sl:
                     along = sl if side in ("+x", "-x") else sw          # the side this space would lay along the corridor
-                    if along != min(sw, sl):
-                        continue                                          # tight corridor: narrow side on only (M15)
+                    blocked = along != min(sw, sl)
+                if blocked and at is None:
+                    continue  # an offset move (M30 part E) describes a given layout, so this beam heuristic does not bind it
                 # place on the level being assembled; a tall shaft target starts below it (M7)
                 z = level_z if level_z is not None else pbox.z
                 if side in ("+x", "-x"):
@@ -609,6 +625,12 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                     cand_offsets = sorted(set(cand_offsets) | {hi, lo - length})
                     named.setdefault(hi, ("stretch_hi", None))
                     named.setdefault(lo - length, ("stretch_lo", None))
+                steps = {}
+                if at is not None:  # offset moves only, at the steps asked for, where no kind names the position
+                    steps = {lo_t + n * OFFSET_STEP_MM: n for n in at[(pname, side)]}
+                    steps = {c: n for c, n in steps.items() if (blocked or c not in cand_offsets) and (
+                        stretchable or overlap_len((c, c + length), (lo_t, hi_t)) >= min_ov)}
+                    cand_offsets = sorted(steps)
                 for off in cand_offsets:
                     if side in ("+x", "-x"):
                         box = Box(x, off, z, sw, sl, sh)
@@ -618,6 +640,11 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                     if stretchable and overlap_len(box.interval(axis), pbox.interval(axis)) < min_ov:
                         band = pspace.band("l")
                         need = box.interval(axis)
+                        if at is not None:
+                            # an offset move stretches the corridor only as far as the door overlap needs, as a solver
+                            # sizing it does; the beam's stretch reaches the room's far end
+                            lo_c, _ = pbox.interval(axis)
+                            need = (need[1] - min_ov, need[1]) if need[0] < lo_c else (need[0], need[0] + min_ov)
                         st = stretch_corridor(pbox, axis, (need[0], need[1]), band)
                         if st is None:
                             continue
@@ -647,6 +674,9 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                         bb = bounds(list(new.values()) + (context or []))
                         if bb.w > envelope["w"] or bb.l > envelope["l"]:
                             continue
+                    if at is not None:
+                        out.append((Move(space.name, pname, side, rot, "offset", None, pass_, steps[off]), new))
+                        continue
                     kind, ref = named[off]
                     out.append((Move(space.name, pname, side, rot, kind, ref, pass_), new))
     return out
