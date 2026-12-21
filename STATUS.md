@@ -1,6 +1,6 @@
 # spacetope — status
 
-**Date:** 2026-10-24 · **Branch:** `main` (M0–M17 and the relicensing merged) · **Next:** §2
+**Date:** 2026-12-21 (§2.8 added; the rest as of 2026-10-24) · **Branch:** `main` (M0–M17 and the relicensing merged) · **Next:** §2.8, then §2
 
 Turn an architect's list of spaces into candidate non-manifold cell complexes, verify them, score them, and
 offer the architect a choice. Full context in `docs/PLAN.md`; that file's §0 explains the idea in plain words
@@ -492,6 +492,41 @@ cheap model and need only M18a + M19 to start, so they may jump the curves queue
 that document's §4.
 
 ---
+
+### 2.8 Addendum (2026-12-21): one plan for growth, circulation networks and biological methods (planned, nothing built)
+
+Three proposals were merged into **`docs/INTEGRATED_PLAN_M30-M38.md`**, which is the document to read
+first when work resumes:
+
+| Source | Content | Now |
+|---|---|---|
+| `docs/M30.md` | door-graph access, ways of growing, units and copies, a programme library, `derive` | M30 A–E (part E built on `origin/m30e-derive`) |
+| `docs/M31.md` | circulation networks, doors and openings, graded scores, kernel and step-environment fixes | M31 A–G |
+| `docs/BRIEF_M20-M25_bio_methods.md` | pair relations, alphabet and splits, frontier pruning, CP-SAT priors and frozen spaces, inpainting, network analysis | **renumbered M32–M38** (its M20–M26 are taken on `m25-field`) |
+
+- **Base.** The code is on a stack of branches, not on this one: `m25-field` (M19–M21, M25–M29) →
+  `m18-step-tracer` (M18, gate 39/39) → `m30e-derive` (M30 part E). M30 parts A–D are not built. This branch
+  (`paper-experiments` and its descendants) has none of them; new work branches from the top of that stack, or
+  after those three are merged (decision 3 in the plan's §9).
+- **Overlaps settled** (plan §3, fourteen of them): one door/link model, one `network.py` shared by M31 D3 and
+  M37, M31 E before M35 in `cpsat.py`, M36 orders before M31 F4, one row schema (`docs/ROW_SCHEMA.md`, to be
+  written), alphabet v2 written once, M34 after M31 B.
+- **Richer circulation** (plan §10): the code would still favour a single corridor, because
+  `RANK_WEIGHTS["circulation"]` is −1 and option selection only drops identical placements. Added: M31 H
+  (`network: auto`, circulation classes, one option per class first), vertical measures (cores, their spread,
+  levels with different networks), a circulation-regrow operator in M36, a target mix for the tier-2 corpus, and a
+  gate `gate_rich`.
+- **User choice and shared-use spaces** (plan §11): a `circulation.choose` block (devices required, allowed or
+  no; network kinds; `vary: fixed | rooms | circulation`), recipes, a canvas Circulation panel, spaces that are
+  rooms and routes (`passable`, `circulation_share`), two university programmes and three fixtures, and a gate
+  `gate_choose`.
+- **Size.** About 20–23 weeks on one track, 15–17 on the critical path, plus about 4 weeks for §10 and §11. These
+  are plan estimates, not measurements.
+- **First step when work resumes:** Wave 0 (plan §4): stack the branches, re-run the M30 prototype and the M31
+  measured table, add `row_id` and `ROW_SCHEMA.md`, build the tier-0 corpus cache, measure the M31 D2/D3 baseline.
+- **Open decisions for the architect:** the plan's §9, twelve items (a possible fourth proposal "M32", the
+  numbering, the base branch, ranking and selection, door and egress values, room lists, transformer tokens,
+  M38, Wave 0 scope, device list and defaults, added circulation spaces, shared-use shares).
 
 ## 3. What the engine does today
 
