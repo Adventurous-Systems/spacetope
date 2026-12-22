@@ -1,6 +1,7 @@
 """Scoreboard: run every registered generator on every fixture over fixed seeds.
 
 Usage: python bench.py [--out bench/scoreboard.csv] [--fixtures three_rooms ...] [--generators beam ...]
+       python bench.py --trace DIR [--fixtures ...]   # beam derivations, DIR/<fixture>_<seed>.jsonl (M18)
 Generators register themselves in spacetope.solve.registry (M2+). M0 writes the header only.
 """
 from __future__ import annotations
@@ -11,7 +12,7 @@ import time
 from pathlib import Path
 
 COLUMNS = ["generator", "fixture", "seed", "options", "verified", "distinct", "distinct_topologies", "adjacency", "deviation",
-           "compactness", "circulation", "stacking", "vertical", "envelope_fit", "daylight", "t_gen", "t_realise"]
+           "compactness", "circulation", "stacking", "vertical", "envelope_fit", "daylight", "affinity", "t_gen", "t_realise"]
 SEEDS = (0, 1, 2, 3, 4)
 FIXTURES = ("three_rooms", "eight_rooms_corridor", "two_levels_stair")
 
@@ -47,6 +48,30 @@ def run(out: Path, fixtures: tuple[str, ...], generators: dict, seeds=SEEDS) -> 
     return rows
 
 
+def trace(out_dir: Path, fixtures: tuple[str, ...], seeds=SEEDS) -> int:
+    """M18: one JSON line per beam option, its derivation (`beam.derivation_entry`), with moves as dicts."""
+    import json
+
+    from spacetope.brief import load
+    from spacetope.circulation import prepare
+    from spacetope.solve.registry import GENERATORS
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for fx in fixtures:
+        brief = prepare(load(Path("fixtures") / f"{fx}.yaml"))[0]
+        for seed in seeds:
+            ders: list = []
+            GENERATORS["beam"](brief, None, seed, derivations=ders)
+            with (out_dir / f"{fx}_{seed}.jsonl").open("w") as f:
+                for d in ders:
+                    d = {**d, "levels": [{**lv, "moves": [m.to_dict() for m in lv["moves"]]} for lv in d["levels"]]}
+                    f.write(json.dumps(d, separators=(",", ":")) + "\n")
+            n += len(ders)
+            print(f"  trace {fx:22s} seed {seed}: {len(ders)} derivations", flush=True)
+    return n
+
+
 def write(out: Path, rows: list[dict]) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", newline="") as f:
@@ -61,7 +86,13 @@ def main() -> None:
     ap.add_argument("--out", default="bench/scoreboard.csv")
     ap.add_argument("--fixtures", nargs="*", default=list(FIXTURES))
     ap.add_argument("--generators", nargs="*", default=None)
+    ap.add_argument("--trace", metavar="DIR", help="write beam derivations instead of the scoreboard (M18)")
     args = ap.parse_args()
+    if args.trace:
+        t0 = time.time()
+        n = trace(Path(args.trace), tuple(args.fixtures))
+        print(f"wrote {n} derivations to {args.trace} in {time.time() - t0:.1f}s")
+        return
     gens = registry()
     if args.generators:
         gens = {k: v for k, v in gens.items() if k in args.generators}

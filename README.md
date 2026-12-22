@@ -29,7 +29,7 @@ spacetope works on the topology of the building, not on a drawing of it:
 - **Options, not answers.** Each generator returns several distinct candidates with scores, and every
   generator takes a seed, so any result can be reproduced.
 - **Nothing unverified reaches the architect.** Every option is rebuilt in the geometry kernel and has to
-  pass seven checks first (see [What you get](#what-you-get)).
+  pass eight checks first (see [What you get](#what-you-get)).
 - **Exact geometry.** The solvers work on an integer millimetre grid, so walls meet exactly and never
   "almost". Geometry is never nudged to make it merge.
 
@@ -58,7 +58,7 @@ flowchart LR
   B --> C[Generate<br/>integer-mm placements]
   C --> D[Pre-verify<br/>cheap checks, no kernel]
   D --> E[Realise<br/>topologicpy CellComplex]
-  E --> F[Verify<br/>7 checks]
+  E --> F[Verify<br/>8 checks]
   F --> G[Score + rank]
   G --> H[Options]
 ```
@@ -93,7 +93,7 @@ flowchart LR
 
 ## What you get
 
-**Seven checks**, all of which must pass:
+**Eight checks**, all of which must pass:
 
 | Check | Meaning |
 |---|---|
@@ -104,6 +104,7 @@ flowchart LR
 | `dictionaries` | Every cell carries its data (name, use, level, …). |
 | `constraints` | Inside the envelope, on the stated number of levels, and every stair and lift spanning the levels it serves. |
 | `doors` | Every door is where access needs it and connects the two spaces it should. |
+| `affinities` | Every `must` and `never` affinity that can be judged holds; the detail names the wish that does not. |
 
 **Scores**, used to rank options and shown on each option card:
 
@@ -117,6 +118,7 @@ flowchart LR
 | `vertical` | Share of spaces reachable from one another through doors (1 = everything reachable). |
 | `envelope_fit` | Built volume ÷ envelope volume, when the brief gives an envelope. |
 | `daylight` | Share of rooms with at least one outside wall. |
+| `affinity` | Weighted share of the brief's soft affinities that are met (1 when it has none). |
 
 **Export formats:** GLB (one node per cell), BREP with a selector sidecar (to restore the per-cell data),
 OBJ + JSON, Plotly HTML, and topologicpy's TPY archive, which keeps the cell data and the doors in one file.
@@ -125,7 +127,7 @@ OBJ + JSON, Plotly HTML, and topologicpy's TPY archive, which keeps the cell dat
 
 | Generator | Good for | Not for |
 |---|---|---|
-| `beam` | Any brief first; multi-level buildings with stairs and lifts; fast. Builds the building attachment by attachment, a wall against a wall, keeping the best partial layouts. | Guaranteeing a wish (wishes are scored, not enforced). |
+| `beam` | Any brief first; multi-level buildings with stairs and lifts; fast. Builds the building attachment by attachment, a wall against a wall, keeping the best partial layouts. | Guaranteeing a soft wish (it is steered towards and scored, not enforced). |
 | `cpsat` | Rich room-to-room wishes, chained corridors, and proving a brief is impossible. An exact constraint model on OR-Tools CP-SAT. | Short time budgets on very large single levels. Not seed-deterministic. |
 | `dual` | Listing genuinely different plan topologies for a rich adjacency wish list (rectangular duals). | Multi-level briefs; briefs whose rooms cannot tile within tolerance. It reports the tolerance that would work. |
 | `treemap` | A sub-second baseline and a starting point for the others. | Wishes, tolerance bands, more than one level. |
@@ -207,9 +209,12 @@ Small briefs return options in seconds. The 64-space three-level school takes ab
 |---|---|
 | `spacetope generate BRIEF --generator G --seed N --out DIR [--html] [--save]` | Generate, verify, score and rank options. `--params '{"k": 4}'` sets how many. |
 | `spacetope realise BRIEF PLACEMENT [--html F] [--save F]` | Build and verify a hand-made placement (integer-mm boxes). |
+| `spacetope affinity BRIEF PLACEMENT` | Measure the brief's affinities on a placement. |
 | `spacetope floors BRIEF [--generator beam\|cpsat]` | Find how many floors a brief needs within its envelope. |
 | `spacetope export --stem STEM --obj F.obj --json F.json` | Write OBJ and JSON of an option saved with `--save`. |
 | `spacetope programme NAME --seeds 0-99 --out DIR` | Draw briefs from a building programme (see below). `--dataset rows.jsonl` writes training rows instead. |
+| `spacetope field BRIEF [--kind power,slice] [--svg F.svg]` | Solve a field brief (site, paths, areas) with each tessellation and draw the plans. `--options --out DIR` picks the best option per aspect and builds each in topologic. |
+| `spacetope volume BRIEF [--kind power] [--scales JSON] [--free]` | Float a schedule as bodies on springs in a void and cut storey cells. `--free` also builds the free-cell sketch. |
 | `python bench.py --out bench/scoreboard.csv` | Scoreboard over every generator, brief and seed. |
 
 ## Writing a brief
@@ -255,6 +260,56 @@ room and a corridor on its level. Room-to-room doors are added only where a cont
 can also be a chain of segments (`corridor: {…, segments: 2}`) when one straight corridor cannot give every
 room a frontage.
 
+**Affinities** are wishes beside the required contacts: these rooms stack, these stay apart, this one has an
+outside wall on the south. Write `tags:` on spaces and `affinities:` on the brief or on a space. All optional;
+a brief without them is unchanged.
+
+```yaml
+spaces:
+  - {name: bath_1, w: 2.4, l: 2.0, h: 3.0, tags: [wet]}
+  - {name: bed_1,  w: 3.6, l: 3.2, h: 3.0, tags: [quiet],
+     affinities: [{facade: S, strength: should}, {apart: plant, strength: must}]}
+affinities:
+  - {between: [ward_1, nurse_station], kind: near, depth: 2, strength: should, weight: 4}
+  - {tag: wet, rule: stack, strength: should}             # every wet room over or under another wet room
+  - {tags: [quiet, noisy], rule: apart, strength: must}   # every quiet-noisy pair
+```
+
+| Kind | Met when |
+|---|---|
+| `touch` | the two share a vertical wall at least `min` long (0.9 m, a door) |
+| `near` | at most `depth` doors apart (2) |
+| `apart` | no shared wall, floor or ceiling |
+| `stack` | on adjacent levels, plan overlap at least `overlap` of the smaller footprint (0.5) |
+| `same_level` | on the same level |
+| `facade` | an uncovered wall of at least `min` (1 m) on side `N`, `E`, `S`, `W` or `sun` |
+| `exterior` | an uncovered wall of at least `min` on any side |
+| `ground`, `top` | on the lowest / highest occupied level |
+
+Strength says how much it matters: `must` and `never` are hard, `should` and `avoid` are soft and take a
+`weight` (default 1). `must` and `should` want the kind met; `never` and `avoid` want it not met.
+
+A brief may say where the site is:
+
+```yaml
+site: {north: 30, hemisphere: N}   # north: degrees clockwise from plan +y (default 0); hemisphere: N or S (default N)
+```
+
+With `north: 0` the compass is N = +y, E = +x, S = -y, W = -x. A compass side means the wall within 45° of
+it. `facade: sun` means the wall facing the equator (south in the northern hemisphere, north in the southern).
+It is orientation only: no altitude, season or shading, so it is met or not and gets no partial credit.
+
+`must` and `never` are enforced: they are the eighth check, so an option that breaks one is not shown.
+`should` and `avoid` steer the `beam` and `cpsat` generators for `touch`, `apart`, `stack` and `same_level`.
+`exterior` and `near` are measured and ranked but not searched on, and so is `facade`: the generators do not
+act on it, but after generation each option is turned or mirrored to the symmetry that best meets its facade
+wishes, when the envelope allows (on corridor plans that only chooses the side of the corridor). The option card
+says when it was turned. `treemap` and `dual` do not search on affinities at all.
+
+Each option reports a score (the weighted share of soft wishes met, ranked with the other scores) and the
+wishes it missed, hard ones first. `spacetope affinity BRIEF PLACEMENT` prints the same report for a hand-made
+placement.
+
 **Example briefs** in `fixtures/`, from small to large:
 
 | Brief | Spaces after expansion | Levels |
@@ -266,6 +321,64 @@ room a frontage.
 | `two_levels_stair`, `school_wing` | 12, 14 | 2 |
 | `three_levels_core`, `apartments_four_levels` | 15, 14 | 3, 4 |
 | `small_hospital`, `school_three_levels` | 51, 64 | 2, 3 |
+
+### Field briefs: a site, a path and a schedule
+
+A field brief does not list contacts. It gives the site, one or more paths through it, and rooms with areas
+and affinities; which rooms end up as neighbours is the result.
+
+```yaml
+name: pavilion
+level_height: 3.3
+levels: 2                                  # leave out and the schedule stacks up when the ground runs out
+site: {boundary: [[0, 0], [36, 0], [36, 22], [0, 22]], setback: 1, north: 0}
+paths:
+  # [x, y] runs on every level; [x, y, level] goes where it says, and a leg between two levels is a stair
+  - {name: route, width: 2.2, points: [[3, 8, 0], [22, 8, 0], [28, 8, 1], [28, 16, 1], [8, 16, 1]]}
+spaces:
+  - {name: foyer, area: 45, affinities: [{ground: true, strength: must}]}
+  - {name: gallery_a, area: 60, tags: [show], affinities: [{top: true, strength: must}]}
+contacts:
+  - [foyer, route]                         # the foyer must open onto the path
+```
+
+Rooms settle beside the path, then each level's ground is divided among them by one of five tessellations:
+
+| Kind | Rooms come out |
+|---|---|
+| `voronoi` | faceted, areas as they fall |
+| `power` | faceted, areas close to the schedule |
+| `slice` | orthogonal, areas exact |
+| `grid` | rectangles on a square module |
+| `hex` | honeycomb |
+
+Every result is a cell complex of planar-faced cells, checked the same way: the pairs of cells topologic joins
+by a face must be the pairs the measure says share a wall. In the browser, switch to **field**, pick a brief,
+and drag a room or a point of the path: the plan and its scores follow in about a third of a second. *Best
+option per aspect* builds, in topologic, the option that is most compact, has the truest areas, meets the
+most wishes, and so on. Fixtures are in `fixtures/field/`; the design and its limits are in `docs/PLAN.md` §4.11.
+
+### A void to fill: bodies on springs
+
+Add a `void` and the schedule floats in three dimensions. Each room is a lens-shaped body round its node,
+contacts and affinities are springs, and the bodies settle onto storeys. Each storey is then cut into cells
+so that the void is full.
+
+```yaml
+void:
+  blocks:
+    - {boundary: [[0, 0], [38, 0], [38, 24], [0, 24]], levels: [0, 0]}     # a podium
+    - {boundary: [[0, 4], [16, 4], [16, 20], [0, 20]], levels: [1, 3]}     # a tower on it
+spaces:
+  - {name: hall, area: 140, h: 7.2}        # twice the storey height: it stands through two storeys
+```
+
+Any ordinary brief works too: its corridor becomes a path and its envelope a void sized to the rooms, and
+`--write F.yaml` saves the converted brief (all the fixtures are in `fixtures/volume/`).
+
+`spacetope volume BRIEF --svg plans.svg` solves it; `--scales '{"gym": 2}'` inflates a room and the rest make
+way. In the browser, **volume** shows the bodies, the springs and the cells: click a body, drag it, send it
+up a storey or change its size. *Free cells* builds a sculptural version with sloping walls, as a sketch.
 
 ### Programmes: families of buildings
 
@@ -307,6 +420,8 @@ REAL_BACKEND=1 npx playwright test     # against the real API on port 8000
 - `cpsat` is not seed-deterministic: two runs can give different, equally valid plans.
 - Once a corridor is chained, two shafts no longer guarantee two independent routes between levels. The
   option analysis reports the number of routes.
+- Field briefs: a single path gives a double-loaded plan, and a room left in a second row fails the `reach`
+  check until a branch is drawn. Doors are not yet placed on tessellated cells.
 - A learned move scorer (M6) and a sequence-pair generator (M16) were built and measured, and did not beat
   the hand-tuned beam. They are recorded in `docs/PLAN.md` and are not used by the engine.
 
@@ -321,7 +436,7 @@ spacetope/              the engine (pure Python + networkx + OR-Tools; topologic
   solve/                generators: beam, cpsat, dual, treemap (+ grid, multilevel, seqpair)
   preverify.py          checks on integer boxes, no kernel
   realise.py            boxes -> topologicpy CellComplex with doors        (topologicpy)
-  verify.py  score.py   the seven checks; the scores                       (topologicpy)
+  verify.py  score.py   the eight checks; the scores                       (topologicpy)
   io/                   GLB, BREP + selectors, OBJ/JSON, TPY, graph JSON   (topologicpy)
   programme.py          building programmes -> briefs
   cli.py                the spacetope command
