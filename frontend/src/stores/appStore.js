@@ -36,6 +36,7 @@ const useAppStore = create((set, get) => ({
   current: null,
   detail: null,
   highlight: null,
+  wishSort: null,       // key of the wish whose met options are listed first (F3)
   exported: null,
 
   loadFixtures: async () => {
@@ -58,7 +59,7 @@ const useAppStore = create((set, get) => ({
     const { brief, generator, seed } = get();
     if (!brief) return;
     set({ status: 'checking brief', error: null, problems: [], warnings: [], options: [], current: null,
-          detail: null, highlight: null, exported: null });
+          detail: null, highlight: null, wishSort: null, exported: null });
     let posted;
     try {
       posted = await api('/api/brief', { method: 'POST', body: JSON.stringify(brief) });
@@ -93,6 +94,7 @@ const useAppStore = create((set, get) => ({
   },
 
   setHighlight: (highlight) => set({ highlight }),
+  setWishSort: (wishSort) => set({ wishSort }),
 
   selectAndExport: async () => {
     const { job, current } = get();

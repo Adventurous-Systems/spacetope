@@ -46,6 +46,8 @@ def evaluate_placements(brief: Brief, placements: list[Placement], generator: st
         an = analysis(rep.realised) if rep.ok and rep.realised else {}
         if rep.ok and rep.realised and affinity.expand(rep.realised.brief):
             an["affinity"] = affinity.measure(rep.realised.brief, pl)  # reported, not ranked (M19)
+            for it in an["affinity"]["items"]:                          # what the generator did with this wish (M42)
+                it["commitment"] = affinity.commitment(generator, it["kind"], it["strength"], bool(rep.realised.brief.circulation))
         opts.append(Option(pl, intent.signature(), rep, sc, generator, seed, an))
     return opts
 
