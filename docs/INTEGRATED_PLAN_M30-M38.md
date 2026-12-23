@@ -464,3 +464,11 @@ At the end of each milestone, the brief's §13 report: branch and PR; gate lines
 values and rounds used; scoreboard diff against the previous history file; the numbers the milestone asked for;
 the PLAN §5 row; thresholds changed with the measurement behind each; surprises; what comes next and what is needed
 from Theo.
+
+## 13. The diagram track and the affinity front end (added 2026-12-24)
+
+The diagram and zone work of `docs/DIAGRAMS_AND_COMPLEX_BUILDINGS_PLAN.md` takes three numbers after this plan: **M39 diagram
+editor** (BriefGraph and sidecar, edited on the canvas), **M40 zones** (declared or clustered), **M41 diagram import** (stages a, b, c).
+M39 follows the front-end stages F1 to F5 of `docs/AFFINITY_EVALUATION_AND_FRONTEND_PLAN.md`, because the sentence editor shows how
+architects write wishes before a diagram editor is built. **M42 affinity pursued by CP-SAT** (`near`, `exterior`, `facade`) comes
+before F1 labels those wishes as pursued; it can run in Wave 0 beside M30 A. Zones (M40) need the circulation networks of M31.

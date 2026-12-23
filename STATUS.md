@@ -608,7 +608,7 @@ four families. `variations` perturbs a brief seven ways for robustness sweeps.
 
 ---
 
-## 3. What was measured, and what it cost
+## 4. What was measured, and what it cost
 
 Numbers are from seed 0 unless stated. Every claim here has a decisions row in `docs/PLAN.md` §5.
 
@@ -630,7 +630,7 @@ Numbers are from seed 0 unless stated. Every claim here has a decisions row in `
 
 ---
 
-## 4. Known limits
+## 5. Known limits
 
 These are measured and gated, not suspicions.
 
@@ -654,7 +654,7 @@ These are measured and gated, not suspicions.
 
 ---
 
-## 5. Open questions (`docs/PLAN.md` §6)
+## 6. Open questions (`docs/PLAN.md` §6)
 
 1. **Does the sequence-pair approach get another decoder or get dropped?** The fit would be the dual's
    wall-segment sizer, where nothing compacts toward an origin. Against doing anything: since M15a no brief in
@@ -669,7 +669,7 @@ Answered recently: ragged outlines are not a defect (2026-09-21); chained corrid
 
 ---
 
-## 6. Licensing
+## 7. Licensing
 
 Since 2026-10-16 spacetope is **dual-licensed: AGPL-3.0-or-later, or a commercial licence** from
 **Adventurous Systems** (`COMMERCIAL.md`). Versions up to `c419c33` were Apache-2.0 and stay so for whoever has
@@ -685,7 +685,7 @@ kernel only because `pythonocc-core` (LGPL-3.0) is not installed, so that may be
 and would need the same verify-everything treatment as a version bump. The AGPL release may carry the binary;
 a closed build or a commercial licensee may not, until one of the two lands.
 
-## 7. Running it
+## 8. Running it
 
 ```bash
 pytest -m "not slow"                       # fast suite, 176 tests
@@ -704,7 +704,7 @@ is recorded in `docs/experiments/2026-09-20_pip_freeze_before_m14.txt` if a roll
 
 ---
 
-## 8. A note on the documents
+## 9. A note on the documents
 
 Every dated note under `docs/` is excluded by `.gitignore`, so the notes are local working documents and not
 part of the upstream repository. That includes the design and exploration notes this status refers to:
