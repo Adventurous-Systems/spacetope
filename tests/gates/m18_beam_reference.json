@@ -1,0 +1,331 @@
+{
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "fixtures": {
+  "affinity_play/0": {
+   "sha256": "14913039ce7f501093265986dbaaf756e2d70ff0552a4ea37ab244c10cfb8e5b",
+   "placements": 8
+  },
+  "affinity_play/1": {
+   "sha256": "c09d274536a0dfb00cfe7e85d3e3d36b063eeb8e0efdef80becee2ac0f77110c",
+   "placements": 8
+  },
+  "affinity_play/2": {
+   "sha256": "fb3004cb0648e7a86fdd3530ff3a4f31ecf5c3fafe7858424352553f2e5375dd",
+   "placements": 8
+  },
+  "affinity_play/3": {
+   "sha256": "9bd9c9c3ee1bb1d10a9a6931d85848bfe7350707747df50a96a0615d9ac398ab",
+   "placements": 8
+  },
+  "affinity_play/4": {
+   "sha256": "2cb4e1285f96afd7dd4209886a82d93146f6a0a3c67bac4c95aeacac784fe198",
+   "placements": 8
+  },
+  "apartments_four_levels/0": {
+   "sha256": "5c4d82fd34e29222545d8758bb6a00794a537c4f644fede74d862836892ef2df",
+   "placements": 8
+  },
+  "apartments_four_levels/1": {
+   "sha256": "f87526fa1c7117255c64337cf8e5c1f30a62df8588e012f7bd8ab1dd131ac4de",
+   "placements": 8
+  },
+  "apartments_four_levels/2": {
+   "sha256": "8d83fbdcc3ef9a6ccd243102790458a97b988f3bff3eb2002555e498934b96d7",
+   "placements": 8
+  },
+  "apartments_four_levels/3": {
+   "sha256": "b1aaf3c2f0b556cf28b6219e6117c535b25227d53fbd1da2f138efdde0630742",
+   "placements": 8
+  },
+  "apartments_four_levels/4": {
+   "sha256": "f358fdafeee05b0bbd09c9e3d85088e52e41d657aceae4a8671e2b0468ff0dd7",
+   "placements": 8
+  },
+  "clinic/0": {
+   "sha256": "af58e7618fd1c07b2e66af50c4f4ce3d416f04207163ce57d2b7e7f790fd3fc0",
+   "placements": 8
+  },
+  "clinic/1": {
+   "sha256": "b5263ab783c7c3b979a6cc6852589319da74d78fdf3c0a0976f1b21f1bddb61f",
+   "placements": 8
+  },
+  "clinic/2": {
+   "sha256": "c8de82a4a01b07949591c3c2cb76f21f6ccf1aec8dae213c7e1f78b9a0d44136",
+   "placements": 8
+  },
+  "clinic/3": {
+   "sha256": "4cfd83c000ffe9fa7e2ef6b09036452971ef5b2bf9330c9f518baf1c7185f239",
+   "placements": 8
+  },
+  "clinic/4": {
+   "sha256": "3eb29aa63a317de944f2ec01be4a89be171ce7e73ba6044a450db0d3445b64cf",
+   "placements": 8
+  },
+  "eight_rooms_corridor/0": {
+   "sha256": "2bb8ef96ac7f01ea3d61adbae6266446d6478b81ec9304983c7a6798cf57471a",
+   "placements": 8
+  },
+  "eight_rooms_corridor/1": {
+   "sha256": "a80646e2a5de3332a158009afa2bf994d2a6f1745db783a56217f1608fbec374",
+   "placements": 8
+  },
+  "eight_rooms_corridor/2": {
+   "sha256": "bd87622ce952d426d6687ea30a6dac5b5a32c9511d77e257a7d3c6f7483025ba",
+   "placements": 8
+  },
+  "eight_rooms_corridor/3": {
+   "sha256": "5eec54420147701176cf1cc7d60b515a8342c3b0b2282c890713db868dc272be",
+   "placements": 8
+  },
+  "eight_rooms_corridor/4": {
+   "sha256": "75ccaf3cd892300145cc771b269de808af425da34e5a9c46f102173367b1035e",
+   "placements": 8
+  },
+  "eight_rooms_hard/0": {
+   "sha256": "6f728c5584fe2d6288c05d42ed15ebb9c58a325dd40cf170ef932e8752bf395e",
+   "placements": 8
+  },
+  "eight_rooms_hard/1": {
+   "sha256": "2a62ec8ecd066a9e8f0e265c1df86326597d73d6ed5b44002a6fc9c4ff57d4c9",
+   "placements": 8
+  },
+  "eight_rooms_hard/2": {
+   "sha256": "dceff19ccdaccf5352f25c69031fd00d720d1eb265bb7726f6907ef4c6022d3e",
+   "placements": 8
+  },
+  "eight_rooms_hard/3": {
+   "sha256": "01d302ac390bca618fccf7fa6b99b711e9183d0aed99fdd3caaa713c7b30d593",
+   "placements": 8
+  },
+  "eight_rooms_hard/4": {
+   "sha256": "b3820c0bc4d5d1ee965984a31ae64db8083d20399d6fb8154619ca75197ba1f9",
+   "placements": 8
+  },
+  "gallery_rich/0": {
+   "sha256": "3d69424c93a65d8eb4b6dfaf79000129a64f1791b7f3f84ae7db40b66d24ec86",
+   "placements": 8
+  },
+  "gallery_rich/1": {
+   "sha256": "f6f3a35db7215d878a19c26a6ba167d5d3a35e3f2422c9f5139c44486416005e",
+   "placements": 8
+  },
+  "gallery_rich/2": {
+   "sha256": "834841e7c8f55d1922026cfef9cc32b4c048e7f301c992e8a0257970ff3ff092",
+   "placements": 8
+  },
+  "gallery_rich/3": {
+   "sha256": "b7374731025c2ca116665393bf90df55bf72542ed398b142067e4b70b1f95368",
+   "placements": 8
+  },
+  "gallery_rich/4": {
+   "sha256": "3e8db46c0b1fe1a19193df9cd2a517db598e8e9ca4db0e49f889967b4c836cdb",
+   "placements": 8
+  },
+  "hotel_floor/0": {
+   "sha256": "70ddee31e1a55ad29b38a60f26e35a0bf3d3979a10102501845abdc07968735c",
+   "placements": 8
+  },
+  "hotel_floor/1": {
+   "sha256": "3ee63b95487755c99e163028fd6e7ffa570e9f8d9202348eff06d888bae1e6d9",
+   "placements": 8
+  },
+  "hotel_floor/2": {
+   "sha256": "61fcbc202405db53e02aad310f2c6fa355428126a33167c8970b9b9bd2c631a7",
+   "placements": 8
+  },
+  "hotel_floor/3": {
+   "sha256": "00f37995e53e2473826442c81249caf7e2451c40adb4450e5be6634c9d671e02",
+   "placements": 8
+  },
+  "hotel_floor/4": {
+   "sha256": "7cc3e887f22b1bb545f7e64fd863fb7ccdaba3e0765fecd96691a768c8eb2bd3",
+   "placements": 8
+  },
+  "house_ground/0": {
+   "sha256": "9aa9e3e978fedc8cd07ce65bd5367a287703c20278eaba7b84ff037c8f45898f",
+   "placements": 8
+  },
+  "house_ground/1": {
+   "sha256": "c79c7878141d2e65d6738b454874e19f4869f59434312d6bf7b6f950fef59ad1",
+   "placements": 8
+  },
+  "house_ground/2": {
+   "sha256": "32c055b7a04ccf113f88560bd5194e245db0e941dcbd7f9064a690d3975c5f83",
+   "placements": 8
+  },
+  "house_ground/3": {
+   "sha256": "fc98abdc6c3d4b5ef889e661e30dae1fd065673d5d296c0beb595aa163f2f1ae",
+   "placements": 8
+  },
+  "house_ground/4": {
+   "sha256": "9ede6b0742d82929105215247c4a7f38f89bc38dbbf79ba51b971a37e07d4f05",
+   "placements": 8
+  },
+  "office_30/0": {
+   "sha256": "fa576b5287800b6e31ec234850ab162907d88a1c6e9731f2751d0cfcb6dc8f64",
+   "placements": 8
+  },
+  "office_30/1": {
+   "sha256": "16be81f97e97ba1f1c7e956ba86f8d494f9736f273615b68af466d49680990d8",
+   "placements": 8
+  },
+  "office_30/2": {
+   "sha256": "893450de45588f224b35496eb3592701ab6b659da325c7a1d5091719f4be90e5",
+   "placements": 8
+  },
+  "office_30/3": {
+   "sha256": "1d33256ead06ac2f6195a19aaadb69ba13575a936bd2930fcf4cec6a4e298240",
+   "placements": 8
+  },
+  "office_30/4": {
+   "sha256": "ac98e48fc2b82e53f471492985b6f2dc08e369fd846bee516268c9b54a7c2ff7",
+   "placements": 8
+  },
+  "school_l_corridor/0": {
+   "sha256": "5d07c5b996dcccbe7a32260444f1003da8f75fb80d0190419d3244839124a60e",
+   "placements": 8
+  },
+  "school_l_corridor/1": {
+   "sha256": "00f6a051671194b9ca99a06a2f0af3f73d4f3af93102f452b235f55a2eb73d23",
+   "placements": 8
+  },
+  "school_l_corridor/2": {
+   "sha256": "695ecb0a8a9eb2696ad92aafa09eb2fd4a46aa5ab013518b829c6586de5de175",
+   "placements": 8
+  },
+  "school_l_corridor/3": {
+   "sha256": "b8b1eec3a5ed527d6fcbd7b71bc626bd94190fe7c30a2cb1d10d411e60efb86d",
+   "placements": 8
+  },
+  "school_l_corridor/4": {
+   "sha256": "6d8f58a28ba8cfa9109fd7d74b3191a272501c3a2d177439eb2d643adc0ee5dd",
+   "placements": 8
+  },
+  "school_three_levels/0": {
+   "sha256": "8426ff80d747ba41bc3520d63261de573bb092a37ca50bef919db70bcc9cf350",
+   "placements": 8
+  },
+  "school_three_levels/1": {
+   "sha256": "ae8788345fc9d55c0bbd9b2f03f92b80ce3d02a22e43d5c35e383c0eb4ca31cb",
+   "placements": 8
+  },
+  "school_three_levels/2": {
+   "sha256": "e46dbf91b5f07cc4bfe622a59af41415b27ad0fbfe06925a9938696aa225945d",
+   "placements": 8
+  },
+  "school_three_levels/3": {
+   "sha256": "118f9de7946685b88b3b5e83d3f0c0ff7c21001ac49c68ef0ab8a981cca34d65",
+   "placements": 8
+  },
+  "school_three_levels/4": {
+   "sha256": "2c3d71ea54a15a94409b8c992112c02ff61718a1e0ffb04b8fe0046b3e298153",
+   "placements": 8
+  },
+  "school_wing/0": {
+   "sha256": "ed5a756db365201f90011190cd5bc039ee57379fba855379a3133b7ce43c0936",
+   "placements": 8
+  },
+  "school_wing/1": {
+   "sha256": "0741f9f1b6eea677f32b12cc602d3157fcf0db015c3d8a763f9a27e993cb9b98",
+   "placements": 8
+  },
+  "school_wing/2": {
+   "sha256": "7509a1531ccdc3f433af0459ee196e6adb9b69bb34f929d2b3c7ede947d9c6a1",
+   "placements": 8
+  },
+  "school_wing/3": {
+   "sha256": "5ce7497ea08ed2148d7a0bcfbeca535d45621cacfeac8769e6ab1184f42ab800",
+   "placements": 8
+  },
+  "school_wing/4": {
+   "sha256": "6e8139afdd8706493802f6134849d2eb4ccc0388b4bd8e5c1fc7f1e6a457adef",
+   "placements": 8
+  },
+  "small_hospital/0": {
+   "sha256": "a1bb68a2d11d9b59afdb862cb9e053ddeb635ebc021531c5e9de6d1db1239cac",
+   "placements": 8
+  },
+  "small_hospital/1": {
+   "sha256": "f1b0b30ee2254364d40528b786062a3fe956429fd6d44bb9fa916e789647097b",
+   "placements": 8
+  },
+  "small_hospital/2": {
+   "sha256": "e3f539eb4371664ea512de0c7c62e4df94264cfe7cc027f33b4d9eeaf4a4d88e",
+   "placements": 8
+  },
+  "small_hospital/3": {
+   "sha256": "c276c29aeccd6dcd45457cd7e93b446e857ca09144cb2452d36b8dd3bae89fc8",
+   "placements": 8
+  },
+  "small_hospital/4": {
+   "sha256": "070de1eed2a06e8d2addecfe31d986007e2f6c8548245113f6165c7c2f65c9cf",
+   "placements": 8
+  },
+  "three_levels_core/0": {
+   "sha256": "f84b392a9c7d1229b64eaa19ca3d723d8d1a28c24cccd7494984a52c68e43188",
+   "placements": 8
+  },
+  "three_levels_core/1": {
+   "sha256": "1bca40ea57b51c42f709a4b7efa442a92b32e718e61f995a3ec444984f102e2a",
+   "placements": 8
+  },
+  "three_levels_core/2": {
+   "sha256": "d8cea0dfc546b47c89b04c9d99de39f8afeb0481eae4ac595b90280a2504b8bb",
+   "placements": 8
+  },
+  "three_levels_core/3": {
+   "sha256": "e650da5820a2feb63cf3d598ef20aec8d9a24732e386ae1a8f16d3db0f0b9c16",
+   "placements": 8
+  },
+  "three_levels_core/4": {
+   "sha256": "2ebd2e9dead3d221c3aa348aa23efe1accc4fb58ca38ef4dbed7487f65a5c2de",
+   "placements": 8
+  },
+  "three_rooms/0": {
+   "sha256": "2f099c2fb24027ec66c8cfb8804da92b4b346d6edbb2d861bcae3839ab43f6e0",
+   "placements": 8
+  },
+  "three_rooms/1": {
+   "sha256": "7dc48cbe272b09e9a83e679f2bc02c85c4b0e80000cd0c930e0f98b71ccec97c",
+   "placements": 8
+  },
+  "three_rooms/2": {
+   "sha256": "5cee3b28308aa16036b548d0b126a1532ef443e0b4aa6a981ad8a4f286731296",
+   "placements": 8
+  },
+  "three_rooms/3": {
+   "sha256": "c96209d15ab3c35ffe715cf42af1cbab272101238f485951cc79b494f3dec5fe",
+   "placements": 8
+  },
+  "three_rooms/4": {
+   "sha256": "126a76a0ff8bfb8c075323add4cca4f5fb5af9d26a26a9a1d3d78cf578f941a8",
+   "placements": 8
+  },
+  "two_levels_stair/0": {
+   "sha256": "63e4e2b6936eb14bdf19a20a4094ed79af8e8bf0b3cf3e1dd5e328b256c745c7",
+   "placements": 8
+  },
+  "two_levels_stair/1": {
+   "sha256": "f5a456b2a089e628f1d00c547379dce6c8b201e0788bf03832d4d8d2e06fb228",
+   "placements": 8
+  },
+  "two_levels_stair/2": {
+   "sha256": "50e7505767a6cfc0b1fff95555e73086c003b57568ed11bdac2bd665c16137ac",
+   "placements": 8
+  },
+  "two_levels_stair/3": {
+   "sha256": "e103412460b7793f5e7815235692e69a943f9c2a15a5a54c320e8bd3b389979b",
+   "placements": 8
+  },
+  "two_levels_stair/4": {
+   "sha256": "1d0c572d12da473eb2cf5944c65b1ffc3aa146469434667ec395c2583a6bc625",
+   "placements": 8
+  }
+ }
+}
