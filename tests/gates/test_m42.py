@@ -99,3 +99,14 @@ def test_commitment_marks():
     assert c("cpsat", "near", "should", circulation=False) == "pursued"
     assert c("beam", "exterior", "should") == "reported"
     assert c("treemap", "touch", "should") == "reported"
+
+
+def test_every_reported_wish_carries_its_commitment(fixtures_dir):
+    brief = load(fixtures_dir / "eight_rooms_hard.yaml")
+    options, _, _ = generate(GENERATORS["beam"], brief, 0, {"k": 2}, "beam")
+    ver = [o for o in options if o.ok]
+    assert ver
+    items = ver[0].analysis["affinity"]["items"]
+    assert items and all(i["commitment"] in ("required", "pursued", "reported") for i in items)
+    assert any(i["commitment"] == "required" for i in items)
+    assert any(i["kind"] == "exterior" and i["commitment"] == "reported" for i in items)   # the beam only measures it
