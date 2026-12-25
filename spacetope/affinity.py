@@ -444,6 +444,27 @@ def written(brief: Brief) -> bool:
     return bool(brief.affinities) or any(s.affinities for s in brief.spaces)
 
 
+# What each generator works toward (M42), for the three-way mark the canvas shows: a wish of a kind in a generator's tuple
+# was searched on; any other kind was only measured. `near` is searched by `cpsat` only on a brief with no circulation
+# section; `exterior` and `facade` wishes of strength avoid or never are not modelled by any generator.
+PURSUED = {"beam": ("touch", "apart", "stack", "same_level"),
+           "cpsat": ("touch", "apart", "stack", "exterior", "facade", "near"),
+           "dual": (), "treemap": ()}
+
+
+def commitment(generator: str, af_kind: str, strength: str, circulation: bool = True) -> str:
+    """`required` (a must or never: the verifier rejects options that break it), `pursued` (the generator searched on it)
+    or `reported` (measured after the search only). A `must`/`never` is always `required`; it may also be pursued."""
+    if strength in HARD:
+        return "required"
+    kinds = PURSUED.get(generator, ())
+    if af_kind not in kinds or (af_kind in ("exterior", "facade", "near") and strength in NEGATIVE):
+        return "reported"
+    if af_kind == "near" and circulation:
+        return "reported"
+    return "pursued"
+
+
 def search_items(brief: Brief) -> list[Affinity]:
     """The affinities a search can score: kinds `touch`, `apart`, `stack`, `same_level`, with at least one partner.
     `exterior`, `facade`, `near`, `ground` and `top` need the finished plan and are left to the check and the ranking."""
