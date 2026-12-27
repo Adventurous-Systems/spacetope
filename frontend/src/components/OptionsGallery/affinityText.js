@@ -57,3 +57,53 @@ export function turnedText(orientation) {
   const how = m ? [m[1] && 'mirrored', m[2] && `turned ${m[2]}°`].filter(Boolean).join(' and ') : name;
   return `Turned to face the site: ${how}`;
 }
+
+// ---- SLP letters (Muther): the letter first, the plain word beside it (PLAN M19 maps A, E, I, O, X; XX is `never`)
+const LETTER_WORD = {
+  A: 'absolutely necessary (must)', E: 'especially important (should)', I: 'important (should)',
+  O: 'ordinary (should)', X: 'undesirable (should not)', XX: 'prohibited (must not)',
+};
+export const letterOf = (it) => {
+  if (it.strength === 'must') return 'A';
+  if (it.strength === 'never') return 'XX';
+  if (it.strength === 'avoid') return 'X';
+  const w = it.weight ?? 1;
+  return w >= 3 ? 'E' : w >= 2 ? 'I' : 'O';
+};
+export const letterTitle = (it) => `${letterOf(it)} · ${LETTER_WORD[letterOf(it)]}`;
+
+// What the generator did with a wish: required (the verifier rejects a miss), pursued (searched on), reported (measured after).
+export const COMMITMENT = {
+  required: 'checked: an option that breaks it is rejected',
+  pursued: 'searched on by this generator',
+  reported: 'measured after the search only',
+};
+export const commitmentOf = (it) => it.commitment || null;
+export const commitmentCounts = (aff) => {
+  const out = { required: 0, pursued: 0, reported: 0 };
+  for (const it of aff.items) if (out[it.commitment] !== undefined) out[it.commitment] += 1;
+  return out;
+};
+
+// The items that could not be judged, by name, so "k not measured yet" says which.
+export const unmeasuredItems = (aff) => aff.items.filter((it) => it.met === null || it.met === undefined);
+export const unmeasuredNames = (aff) => unmeasuredItems(aff).map((it) => `${it.a} ${it.kind}`).join(', ');
+
+// The wish alone, in words, with no result: "office_a should face the sun side".
+export function wishText(it, site) {
+  const other = it.others.length > 1 ? `any of ${it.others.join(', ')}` : it.others[0];
+  const wish = it.kind === 'facade' ? facadeWish(it, site) : WISH[it.kind](other, it);
+  return `${it.a} ${SAY[it.strength]} ${wish}`;
+}
+
+// Every wish of an option, grouped by the space it belongs to; hard first inside a group, misses before hits.
+export function ledger(aff) {
+  const rank = (it) => Number(!isHard(it)) * 2 + Number(it.met !== false);
+  const by = new Map();
+  for (const it of aff.items) { if (!by.has(it.a)) by.set(it.a, []); by.get(it.a).push(it); }
+  return [...by.entries()].sort(([x], [y]) => x.localeCompare(y))
+    .map(([space, items]) => ({ space, items: [...items].sort((p, q) => rank(p) - rank(q)) }));
+}
+
+export const wishSpaces = (it) => [it.a, ...it.others];
+export const wishKey = (it) => [it.kind, it.a, [...it.others].sort().join('+'), it.strength, it.side || ''].join('|');

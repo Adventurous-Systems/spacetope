@@ -675,6 +675,14 @@ returning four options instead of two on seed 0, with affinity 0.875 to 1.000 on
 already near 1.0, so the gate holds the cost at zero and does not claim a larger gain. `affinity.PURSUED` and
 `affinity.commitment(generator, kind, strength, circulation)` give the mark the canvas shows (`required`, `pursued`, `reported`).
 
+Front end, stages F1 to F3 (2026-12-24): each wish on an option card shows its SLP letter (A, E, I, O, X, XX, with the plain word on
+hover) and a mark for what the generator did with it (`required`, `pursued`, `reported`, from `affinity.commitment` through
+`analysis.affinity.items[].commitment`); the "not measured" count names the wishes; the open option has a ledger of every wish by
+space, and a click lights the wish's spaces in the 3D view; a grid compares wishes across options (only the ones that differ by
+default) and sorts the cards by one wish. Browser tests: `e2e/tests/wishes.spec.js` (mocked), `affinity.spec.js` and `flow.spec.js`
+unchanged and green. Not yet built: a north arrow and a dashed line in the 3D view, and F4 to F7 (authoring by sentence, acting on a
+missed wish, the diagram lens and editor).
+
 #### M21 — Site orientation and sun (started 2026-11-15)
 
 **Measured before the design** (beam, seeds 0–2, pre-verified options, four briefs with `facade` wishes
