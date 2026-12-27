@@ -1,8 +1,16 @@
 import useAppStore from '../../stores/appStore';
-import { isHard, missed, sentence, turnedText } from './affinityText';
+import { COMMITMENT, commitmentCounts, commitmentOf, isHard, ledger, letterOf, letterTitle, missed, sentence, turnedText,
+  unmeasuredNames, wishKey, wishSpaces, wishText } from './affinityText';
+import WishGrid from './WishGrid';
 import './OptionsGallery.css';
 
 const MAX_MISSED = 6;
+
+// 1 when the option meets the wish with this key, 0.5 when it cannot tell, 0 when it misses it; a stable sort keeps the rank order
+const rank = (o, key) => {
+  const it = o.analysis?.affinity?.items?.find((x) => wishKey(x) === key);
+  return it ? (it.met === true ? 1 : it.met === false ? 0 : 0.5) : 0.25;
+};
 
 const METRICS = ['adjacency', 'deviation', 'compactness', 'circulation', 'stacking', 'vertical', 'daylight'];
 const LOWER_IS_BETTER = new Set(['deviation', 'circulation']);
@@ -30,10 +38,50 @@ function NorthArrow({ deg }) {
   );
 }
 
-function Affinity({ aff, orientation }) {
+function Letter({ it }) {
+  return <span className={`wish__letter wish__letter--${letterOf(it)}`} title={letterTitle(it)} data-testid="wish-letter">{letterOf(it)}</span>;
+}
+
+function Mark({ it }) {
+  const c = commitmentOf(it);
+  return c ? <span className={`wish__mark wish__mark--${c}`} title={COMMITMENT[c]} data-testid="wish-mark">{c}</span> : null;
+}
+
+// All wishes of the open option, by space: click one to light its spaces in the 3D view.
+function Ledger({ aff }) {
+  const detail = useAppStore((s) => s.detail);
+  const setHighlight = useAppStore((s) => s.setHighlight);
+  const lightUp = (it) => {
+    const names = new Set(wishSpaces(it));
+    setHighlight({ cells: (detail?.cells || []).filter((c) => names.has(c.name)).map((c) => c.index) });
+  };
+  return (
+    <details className="ledger" data-testid="wish-ledger" onClick={(e) => e.stopPropagation()}>
+      <summary>All wishes ({aff.items.length})</summary>
+      {ledger(aff).map((g) => (
+        <div key={g.space} className="ledger__group" data-testid="ledger-group">
+          <div className="ledger__space">{g.space}</div>
+          {g.items.map((it, k) => (
+            <button key={k} type="button" className={`ledger__row ledger__row--${it.met === true ? 'met' : it.met === false ? 'missed' : 'unknown'}`}
+                    onClick={() => lightUp(it)} data-testid="ledger-row">
+              <Letter it={it} />
+              <span className="ledger__text">{wishText(it, aff.site).slice(it.a.length + 1)}</span>
+              <span className="ledger__state">{it.met === true ? 'met' : it.met === false ? 'missed' : 'not measured'}</span>
+              <Mark it={it} />
+            </button>
+          ))}
+        </div>
+      ))}
+    </details>
+  );
+}
+
+function Affinity({ aff, orientation, open }) {
   const miss = missed(aff);
   const turned = turnedText(orientation);
   const hardMiss = aff.hard.met < aff.hard.total;
+  const counts = commitmentCounts(aff);
+  const any = counts.required + counts.pursued + counts.reported > 0;
   return (
     <div data-testid="affinity">
       <Bar metric="affinity" value={aff.score} separate />
@@ -45,16 +93,30 @@ function Affinity({ aff, orientation }) {
         <span className={hardMiss ? 'card__unmet' : ''}>hard wishes met {aff.hard.met} / {aff.hard.total}</span>
         {aff.unmeasured > 0 ? ` · ${aff.unmeasured} not measured yet` : ''}
       </div>
+      {any && (
+        <div className="card__analysis" data-testid="commitment-summary"
+             title="Checked wishes are enforced; searched wishes steered the generator; reported wishes were only measured afterwards">
+          {counts.required} checked · {counts.pursued} searched on · {counts.reported} measured afterwards only
+        </div>
+      )}
+      {aff.unmeasured > 0 && <div className="card__wish" data-testid="unmeasured-names">not measured: {unmeasuredNames(aff)}</div>}
       {miss.slice(0, MAX_MISSED).map((it, k) => (
-        <div key={k} className={`card__wish ${isHard(it) ? 'card__unmet' : ''}`} data-testid="affinity-missed">{sentence(it, aff.site)}</div>
+        <div key={k} className="card__wishrow">
+          <Letter it={it} />
+          <span className={`card__wish ${isHard(it) ? 'card__unmet' : ''}`} data-testid="affinity-missed">{sentence(it, aff.site)}</span>
+          <Mark it={it} />
+        </div>
       ))}
       {miss.length > MAX_MISSED && <div className="card__wish" data-testid="affinity-more">+ {miss.length - MAX_MISSED} more</div>}
+      {open && <Ledger aff={aff} />}
     </div>
   );
 }
 
 export default function OptionsGallery() {
-  const options = useAppStore((s) => s.options);
+  const rawOptions = useAppStore((s) => s.options);
+  const wishSort = useAppStore((s) => s.wishSort);
+  const options = wishSort ? [...rawOptions].sort((a, b) => rank(b, wishSort) - rank(a, wishSort)) : rawOptions;
   const expanded = useAppStore((s) => s.expanded);
   const required = (expanded?.contacts || []).map((c) => [c[0], c[1]].sort().join('|'));
   const unmet = (o) => {
@@ -68,6 +130,7 @@ export default function OptionsGallery() {
   return (
     <div className="gallery" data-testid="options-gallery">
       <h3>Options ({options.length})</h3>
+      <WishGrid />
       {options.map((o) => (
         <div key={o.index} className={`card ${o.index === current ? 'card--current' : ''} ${o.ok ? '' : 'card--failed'}`}
              onClick={() => viewOption(o.index)} data-testid="option-card">
@@ -81,7 +144,7 @@ export default function OptionsGallery() {
             </span>
           </div>
           {o.ok && METRICS.map((m) => <Bar key={m} metric={m} value={o.scores[m]} />)}
-          {o.ok && o.analysis && o.analysis.affinity && <Affinity aff={o.analysis.affinity} orientation={o.analysis.orientation} />}
+          {o.ok && o.analysis && o.analysis.affinity && <Affinity aff={o.analysis.affinity} orientation={o.analysis.orientation} open={o.index === current} />}
           {o.ok && o.analysis && o.analysis.busiest && (
             <div className="card__analysis" data-testid="walk-analysis">
               busiest: {o.analysis.busiest}

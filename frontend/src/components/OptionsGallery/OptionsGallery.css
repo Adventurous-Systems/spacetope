@@ -20,3 +20,36 @@
 .bar--separate { margin-top: 3px; padding-top: 3px; border-top: 1px dashed #2a2a4a; }
 .card__wish { font-size: 10px; color: #aaa; margin-top: 2px; line-height: 1.3; }
 .card__north { float: right; margin: 2px 0 0 6px; }
+
+/* F1-F3: SLP letters, commitment marks, the ledger and the comparison grid */
+.card__wishrow { display: flex; align-items: baseline; gap: 4px; margin-top: 2px; }
+.card__wishrow .card__wish { margin-top: 0; flex: 1; }
+.wish__letter { display: inline-block; min-width: 16px; padding: 0 3px; border-radius: 3px; text-align: center; font-size: 9px; font-weight: 700; color: #0f172e; background: #8fa3c7; }
+.wish__letter--A { background: #4ecdc4; }
+.wish__letter--E { background: #7fd3a8; }
+.wish__letter--I { background: #a9d98b; }
+.wish__letter--O { background: #c9d6e8; }
+.wish__letter--X { background: #fdae6b; }
+.wish__letter--XX { background: #e94560; color: #fff; }
+.wish__mark { font-size: 9px; padding: 0 4px; border-radius: 8px; border: 1px solid #3a4a7a; color: #aab; white-space: nowrap; }
+.wish__mark--required { border-color: #4ecdc4; color: #4ecdc4; }
+.wish__mark--pursued { border-color: #a9d98b; color: #a9d98b; }
+.wish__mark--reported { border-style: dashed; }
+.ledger { margin-top: 4px; font-size: 10px; }
+.ledger summary { cursor: pointer; color: #aaa; }
+.ledger__space { margin-top: 4px; color: #ccc; font-weight: 600; }
+.ledger__row { display: flex; align-items: baseline; gap: 4px; width: 100%; padding: 1px 2px; background: none; border: 0; text-align: left; color: #aaa; cursor: pointer; font: inherit; }
+.ledger__row:hover { background: #1b2750; }
+.ledger__text { flex: 1; }
+.ledger__row--missed .ledger__state { color: #fdae6b; }
+.ledger__row--met .ledger__state { color: #4ecdc4; }
+.wishgrid { margin-bottom: 6px; font-size: 10px; }
+.wishgrid__toggle, .wishgrid__clear { font-size: 10px; }
+.wishgrid__only { display: block; margin: 4px 0; color: #aaa; }
+.wishgrid__table { border-collapse: collapse; width: 100%; }
+.wishgrid__table th, .wishgrid__table td { border-bottom: 1px solid #1f2a4d; padding: 1px 3px; text-align: center; font-weight: 400; }
+.wishgrid__table th[scope='row'] { text-align: left; }
+.wishgrid__table th[scope='row'] button { background: none; border: 0; padding: 0; color: #ccc; font: inherit; text-align: left; cursor: pointer; }
+.wishgrid__cell--true { color: #4ecdc4; }
+.wishgrid__cell--false { color: #e94560; }
+.wishgrid__row--sorted { background: #1b2750; }
