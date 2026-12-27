@@ -486,6 +486,7 @@ wait for the versioned contract. M18a still comes before anything that changes a
 | M19 | Affinity: vocabulary, expansion and measurement (no generator changes) | **done 2026-11-15**, gate 31 green; baseline in `bench/history/2026-11-15_m19_affinity.csv` |
 | M20 | Affinity in the generators: `must`/`never` hard (an eighth verify check), `should`/`avoid` soft | **done 2026-11-15**, gate 17 green; baseline in `bench/history/2026-11-15_m20_affinity.csv` |
 | M21 | Site orientation and sun (`site:` block, `facade: sun`, the plan symmetries as a post-pass) | **done 2026-11-15**, gate 34 green; baseline in `bench/history/2026-11-15_m21_site.csv` |
+| M42 | CP-SAT pursues `exterior`, `facade` and `near` (only without a circulation section); `affinity.commitment` names each wish required, pursued or reported | **done 2026-12-24**, gate `gate_m42` 11 green |
 
 **What an affinity is.** A wish that relates a space to another space, to a group of spaces, or to the
 site, with a strength. A required contact (`contacts:`) stays what it is and is still measured by
@@ -654,6 +655,25 @@ Gate `tests/gates/test_m20.py`:
    hard rules is reported impossible.
 8. Ranking: `affinity` in `METRICS`, box-only equals kernel value, one weights table.
 M19's line 4 ("generators untouched") is retired by this milestone and replaced by line 5.
+
+#### M42 — CP-SAT pursues exterior, facade and near (2026-12-24)
+
+Until M42 the exact generator searched on `touch`, `apart` and `stack` and only measured the rest. `exterior` and `facade`
+wishes now become literals that pin a wall of the room on the plan boundary (x = 0, y = 0, and the envelope's far planes when
+the brief has an envelope), with the wall length at least the wish's `min`; nothing lies beyond those planes, so the wall is
+uncovered whatever the neighbours do (sufficient, never weaker than `affinity.measure`). `near` is built only where the walk
+is by shared walls (no circulation section): a direct touch of door width. With circulation, two rooms on a level with one
+corridor are two doors apart already, so nothing is rewarded, and other cases are reported, not pursued.
+
+Not modelled, so still reported only: `avoid` and `never` of `exterior`, `facade` and `near` (a gap inside the plan also leaves
+a wall uncovered, so a sufficient literal does not exist), `near` across levels or corridors, and `facade` toward +x or +y
+without an envelope. A hard `never exterior` can therefore leave a verified-looking option that the eighth check rejects.
+
+Measured on `eight_rooms_hard`, `school_l_corridor` and `clinic` (seed 1, four options, 20 s): verified options and mean affinity
+equal or higher in every case, with the clinic solved in about a quarter of the time (21 s to 5 s) and `school_l_corridor`
+returning four options instead of two on seed 0, with affinity 0.875 to 1.000 on seed 1. The fixtures' affinity scores were
+already near 1.0, so the gate holds the cost at zero and does not claim a larger gain. `affinity.PURSUED` and
+`affinity.commitment(generator, kind, strength, circulation)` give the mark the canvas shows (`required`, `pursued`, `reported`).
 
 #### M21 — Site orientation and sun (started 2026-11-15)
 

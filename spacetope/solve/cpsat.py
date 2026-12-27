@@ -18,13 +18,14 @@ from ortools.sat.python import cp_model
 
 from .. import affinity as _aff
 from ..brief import Brief, Space
-from ..doors import required_overlap_mm
+from ..doors import LEGACY_DOOR_MM, required_overlap_mm
 from ..levels import assign_levels, core_stacks, envelope_mm, level_height_mm
 from ..placement import assembly_from_placement
 from ..units import to_mm
 from .grid import Box
 
 HSIDES = ("+x", "-x", "+y", "-y")
+PURSUED_KINDS = ("touch", "apart", "stack", "near", "exterior", "facade")   # the affinity kinds the model builds (M42)
 
 
 @dataclass
@@ -127,8 +128,10 @@ class _AffinityBlock:
     literal that implies the predicate's negation. Literals are cached by space pair, so tag rules that expand to both
     (a, b) and (b, a) do not double the model."""
 
-    def __init__(self, m, V, span, p: CpsatParams, big: int):
+    def __init__(self, m, V, span, p: CpsatParams, big: int, env: dict | None = None, brief: Brief | None = None):
         self.m, self.V, self.span, self.p, self.big = m, V, span, p, big
+        self.env, self.brief = env, brief
+        self._site = _aff.site_of(brief) if brief is not None else (0.0, "N")
         self.count = 0
         self.cache: dict = {}
         self.terms: list = []          # (hit literal, integer reward)
@@ -282,12 +285,52 @@ class _AffinityBlock:
             self.cache[key] = q
         return self.cache[key]
 
+    # ---- exterior and facade (M42): a wall of the room lies on the plan boundary
+    def edge_lits(self, a: str, sides, need: int) -> list:
+        """Literals of which one implies that `a` has an uncovered outside wall of length >= need on one of `sides`.
+        Sufficient only. Nothing lies beyond x = 0 or y = 0, nor beyond the envelope when there is one, so a wall on that
+        plane is outside whatever its neighbours are; the +x and +y planes need the envelope, and without one they are
+        not modelled (the pair is reported, not pursued)."""
+        m, A = self.m, self.V[a]
+        out = []
+        for side in sides:
+            if side in ("+x", "+y") and not self.env:
+                continue
+            key = ("ed", a, side, need)
+            if key not in self.cache:
+                lit = self.new(f"af_ed_{a}_{side}")
+                plane, bound, length = {"-x": (A.x, 0, A.l), "-y": (A.y, 0, A.w),
+                                        "+x": (A.x1, (self.env or {}).get("w"), A.l),
+                                        "+y": (A.y1, (self.env or {}).get("l"), A.w)}[side]
+                m.Add(plane == bound).OnlyEnforceIf(lit)
+                m.Add(length >= need).OnlyEnforceIf(lit)
+                self.cache[key] = lit
+            out.append(self.cache[key])
+        return out
+
+    # ---- near (M42): only where the walk is by shared walls
+    def near_lits(self, a: str, o: str, depth: int) -> list | bool:
+        """A brief without a circulation section walks through walls at least a door wide (`access_graph`), so a direct
+        touch is one step, within any depth >= 1. With circulation the walk goes through doors to one corridor, and two
+        rooms on a level with one corridor are two doors apart already (True, met for free); other cases are not modelled
+        (an empty list)."""
+        brief = self.brief
+        if brief is not None and not brief.circulation:
+            return self.touch_lits(a, o, LEGACY_DOOR_MM) if self.mode(a, o) == "same" else []
+        if brief is not None and depth >= 2 and self.mode(a, o) == "same":
+            ca = [s.name for s in brief.spaces if s.program == "corridor" and self.mode(a, s.name) == "same"]
+            if len(ca) == 1 and brief.space(a).program == "room" and brief.space(o).program == "room":
+                return True
+        return []
+
     # ---- one entry
     def add(self, af, hard: bool):
         a, V = af.a, self.V
         partners = [o for o in af.others if o in V and o != a]
         if a not in V or (af.kind in _aff.PAIR_KINDS and not partners):
             return
+        if af.kind in ("exterior", "facade", "near") and af.strength in _aff.NEGATIVE:
+            return                                    # "no outside wall" and "far apart in doors" are not modelled: reported only
         m = self.m
         neg = af.strength in _aff.NEGATIVE
         kind, par = af.kind, af.params
@@ -320,6 +363,21 @@ class _AffinityBlock:
                         always = True
                     else:
                         pos.extend(lits)
+        elif kind in ("exterior", "facade"):
+            need = max(1, to_mm(par["min"]))
+            sides = (_aff.compass_faces(par["side"], *self._site) if kind == "facade" else _aff.HSIDES)
+            pos = self.edge_lits(a, sides, need)
+            if not pos:
+                return                                # no plane to pin it to (no envelope): reported, not pursued
+        elif kind == "near":
+            for o in partners:
+                got = self.near_lits(a, o, par["depth"])
+                if got is True:
+                    always = True
+                else:
+                    pos.extend(got)
+            if not pos and not always:
+                return                                # not modelled for this pair: reported, not pursued
         else:
             return
         if not neg and not always and not pos and not impossible:
@@ -347,7 +405,7 @@ class _AffinityBlock:
 
     def cost(self, af) -> int:
         n = max(1, len(af.others))
-        per = {"touch": 14 if af.strength in _aff.NEGATIVE else 5, "apart": 10, "stack": 5}.get(af.kind, 0)
+        per = {"touch": 14 if af.strength in _aff.NEGATIVE else 5, "apart": 10, "stack": 5, "near": 5, "exterior": 2, "facade": 2}.get(af.kind, 0)
         return per * n + 1
 
     def build(self, affs):
@@ -356,7 +414,7 @@ class _AffinityBlock:
                 self.add(af, True)
         if self.p.w_affinity > 0:
             for af in affs:
-                if af.strength in _aff.HARD or af.kind not in ("touch", "apart", "stack"):
+                if af.strength in _aff.HARD or af.kind not in PURSUED_KINDS:
                     continue
                 if self.count + self.cost(af) > self.p.affinity_literals_max:
                     self.skipped.append(af)
@@ -494,9 +552,9 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
                 m.Add(V[a].x <= V[b].x)
     # PLAN M20: affinities, driven only by affinity.expand (never by tags). Absent, nothing below runs.
     aff_terms: list = []
-    affs = [af for af in _aff.expand(brief) if af.kind in ("touch", "apart", "stack")]
+    affs = [af for af in _aff.expand(brief) if af.kind in PURSUED_KINDS]
     if affs:
-        block = _AffinityBlock(m, V, span, p, 4 * max(horizon, horizon_l) + 4 * H)
+        block = _AffinityBlock(m, V, span, p, 4 * max(horizon, horizon_l) + 4 * H, env, brief)
         block.build(affs)
         aff_terms = block.terms
     # objective
