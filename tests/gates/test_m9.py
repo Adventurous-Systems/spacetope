@@ -1,6 +1,5 @@
 """M9 gate: topologicpy's TGraph on the pinned version (adapter), topology-distinct counts, PyG export."""
 import csv
-import time
 
 import pytest
 
@@ -8,11 +7,10 @@ from spacetope import tgraph
 from spacetope.brief import load
 from spacetope.circulation import prepare
 from spacetope.doors import door_graph
-from spacetope.io.graph import _payload_graph, graph_payload
+from spacetope.io.graph import graph_payload
 from spacetope.learn.dataset import export_pyg
 from spacetope.pipeline import generate, run_generator, topology_classes
 from spacetope.solve.registry import GENERATORS
-from spacetope.verify import _door_pairs_graph
 
 pytestmark = [pytest.mark.gate_m9, pytest.mark.slow]
 FIXTURES = ("three_rooms", "eight_rooms_corridor", "two_levels_stair")
@@ -40,41 +38,33 @@ def test_adapter_is_the_only_tgraph_import():
 
 
 @pytest.mark.parametrize("fx", FIXTURES)
-def test_wall_node_graph_matches_graph(built, fx):
+def test_wall_node_graph_matches_the_complex(built, fx):
+    # Until PLAN0 this compared TGraph with topologicpy.Graph, which 0.9.97 no longer ships. The complex itself is
+    # the reference now: one space vertex per cell, one wall vertex per shared face, and every realised contact
+    # present as a direct edge between its two spaces.
+    from topologicpy.CellComplex import CellComplex
     _, ok = built[fx]
     r = ok[0].realised
     fast = tgraph.wall_node_graph(r.cc, True)
     assert fast is not None
-    names, kinds, coords, edges, verts = _payload_graph(r, True)
-    assert fast["order"] == len(verts) and fast["size"] == len(edges)
-    assert sorted(n for n, k in zip(fast["names"], fast["kinds"]) if k == "space") == sorted(n for n, k in zip(names, kinds) if k == "space")
-    assert sorted(map(tuple, (sorted(round(c, 4) for c in xyz) for xyz in fast["coords"]))) == sorted(map(tuple, (sorted(round(c, 4) for c in xyz) for xyz in coords)))
+    spaces = sorted(n for n, k in zip(fast["names"], fast["kinds"]) if k == "space")
+    assert spaces == sorted(r.placement)
+    assert fast["kinds"].count("wall") == len(CellComplex.NonManifoldFaces(r.cc))
+    direct = {frozenset((fast["names"][a], fast["names"][b])) for a, b in fast["edges"]
+              if fast["kinds"][a] == fast["kinds"][b] == "space"}
+    assert direct == {c.pair for c in r.realised_contacts()}
     # the payload the viewer gets is built from it
     p = graph_payload(r)
     assert p["order"] == fast["order"] and p["size"] == fast["size"] and set(p["kinds"]) <= {"space", "wall"}
 
 
-def test_door_pairs_match_plan_and_graph(built):
+def test_door_pairs_match_plan(built):
     brief, ok = built["two_levels_stair"]
     for o in ok:
         r = o.realised
         fast = tgraph.door_pairs(r.cc)
-        assert fast == _door_pairs_graph(r.cc)
         assert fast == {frozenset(e) for e in door_graph(r.brief, r.doors).edges}
         assert len(fast) == len(r.doors) == 12
-
-
-def test_tgraph_is_not_slower(built):
-    _, ok = built["two_levels_stair"]
-    r = ok[0].realised
-    def best(fn, n=3):
-        ts = []
-        for _ in range(n):
-            t = time.perf_counter(); fn(); ts.append(time.perf_counter() - t)
-        return min(ts)
-    fast = best(lambda: tgraph.wall_node_graph(r.cc, True)) + best(lambda: tgraph.door_pairs(r.cc))
-    slow = best(lambda: _payload_graph(r, True)) + best(lambda: _door_pairs_graph(r.cc))
-    assert fast <= slow, (fast, slow)
 
 
 def test_distinct_topologies(fixtures_dir):

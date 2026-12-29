@@ -2,7 +2,7 @@
 import pytest
 from topologicpy.CellComplex import CellComplex
 from topologicpy.Face import Face
-from topologicpy.Graph import Graph
+from topologicpy.TGraph import TGraph
 from topologicpy.Topology import Topology
 
 from spacetope.brief import Brief
@@ -50,5 +50,5 @@ def test_graph_links_each_shaft_to_every_corridor():
     for shaft in ("stair", "lift"):
         for k in range(LEVELS):
             assert frozenset((shaft, f"corridor_{k}")) in pairs
-    g = Graph.ByTopology(r.cc, direct=True, silent=True)
-    assert len(Graph.Vertices(g)) == len(boxes)
+    g = TGraph.ByTopology(r.cc, direct=True, silent=True)
+    assert TGraph.Order(g) == len(boxes)

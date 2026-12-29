@@ -10,8 +10,9 @@ requires-python = ">=3.11,<3.12"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE", "COMMERCIAL.md"]
 dependencies = [
-  "topologicpy==0.9.71",
-  "topologic_core==8.0.0",
+  # The kernel is PythonOCC (pythonocc-core 8.0.1, LGPL-3.0). It is not on PyPI: install it from conda-forge
+  # before this package (README, "Install"; docs/PLAN0.md). topologic_core is no longer used.
+  "topologicpy==0.9.97",
   "networkx>=3.3",
   "ortools>=9.10",
   "shapely>=2.0",

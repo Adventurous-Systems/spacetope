@@ -10,7 +10,7 @@ from topologicpy.CellComplex import CellComplex
 from topologicpy.Cluster import Cluster
 from topologicpy.Topology import Topology
 from topologicpy.Dictionary import Dictionary
-from topologicpy.Graph import Graph
+from topologicpy.TGraph import TGraph
 from topologicpy.Face import Face
 
 
@@ -30,25 +30,37 @@ def test_exact_touch_shares_one_face():
     assert len(Topology.Faces(cc)) == 11
     shared = CellComplex.NonManifoldFaces(cc)
     assert len(shared) == 1 and abs(Face.Area(shared[0]) - 12.0) < 1e-6
-    g = Graph.ByTopology(cc, direct=True, silent=True)
-    assert len(Graph.Vertices(g)) == 2 and len(Graph.Edges(g)) == 1
+    g = TGraph.ByTopology(cc, direct=True, silent=True)
+    assert TGraph.Order(g) == 2 and TGraph.Size(g) == 1
 
 
 def built_nothing(cc) -> bool:
-    """A failed merge: None on 0.9.57, an empty CellComplex on 0.9.71 (notes §14)."""
+    """A failed merge: None on 0.9.57 and on 0.9.97 / PythonOCC, an empty CellComplex on 0.9.71 (notes §14, §15)."""
     return cc is None or not (Topology.Cells(cc) or [])
 
 
 def test_gap_below_tolerance_never_makes_a_sliver():
-    # 0.9.57 healed a 0.05 mm gap into 2 cells; 0.9.71 builds nothing. Either way: two cells or none, never three.
+    # 0.9.57 healed a 0.05 mm gap into 2 cells; 0.9.71 built nothing; 0.9.97 heals it again by moving a face
+    # (one cell comes out 48.0006 m3). Either way: two cells or none, never three.
     cc = build([box(0, 0, 0, 4, 4, 3), box(4 + 5e-5, 0, 0, 4, 4, 3)])
     assert built_nothing(cc) or len(Topology.Cells(cc)) == 2
 
 
-def test_gap_above_tolerance_builds_nothing():
-    # 0.5 mm gap: tolerance is a coincidence epsilon, not a healing distance.
-    for tol in (0.0001, 0.001, 0.01):
-        assert built_nothing(build([box(0, 0, 0, 4, 4, 3), box(4.0005, 0, 0, 4, 4, 3)], tolerance=tol))
+def test_gap_above_tolerance_builds_nothing_at_the_default_tolerance():
+    # 0.5 mm gap at the default tolerance (1e-4): nothing is built.
+    assert built_nothing(build([box(0, 0, 0, 4, 4, 3), box(4.0005, 0, 0, 4, 4, 3)], tolerance=0.0001))
+
+
+def test_a_wider_tolerance_heals_a_gap_by_changing_a_volume():
+    # 0.9.97 / PythonOCC (notes §15): tolerance is now a healing distance. A 0.5 mm gap closes at 1e-3 and above,
+    # and the price is geometry that is no longer what the solver asked for: one cell grows by 0.006 m3. Up to
+    # 0.9.71 nothing was built at any tolerance. Hence: never pass a tolerance above the default, and compare volumes.
+    for tol in (0.001, 0.01):
+        cc = build([box(0, 0, 0, 4, 4, 3), box(4.0005, 0, 0, 4, 4, 3)], tolerance=tol)
+        if built_nothing(cc):
+            continue   # the older behaviour
+        vols = sorted(Cell.Volume(c) for c in Topology.Cells(cc))
+        assert len(vols) == 2 and abs(vols[1] - 48.0) > 1e-3
 
 
 def test_overlap_creates_sliver_cell():
@@ -79,8 +91,8 @@ def test_disjoint_cells_form_cluster_with_disconnected_graph():
     assert built_nothing(build([a, b]))
     cl = Cluster.ByTopologies([a, b])
     assert len(Topology.Cells(cl)) == 2
-    g = Graph.ByTopology(cl, direct=True, silent=True)
-    assert len(Graph.Vertices(g)) == 2 and len(Graph.Edges(g)) == 0
+    g = TGraph.ByTopology(cl, direct=True, silent=True)
+    assert TGraph.Order(g) == 2 and TGraph.Size(g) == 0
 
 
 def test_dictionaries_are_recovered_by_selectors_whatever_the_default():

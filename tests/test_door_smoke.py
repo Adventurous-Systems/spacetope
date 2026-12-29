@@ -1,10 +1,8 @@
 """M7.0: doors as apertures on shared faces, including per-floor pieces of shaft walls (spike 2026-09-13, plan §2.2)."""
-import networkx as nx
 import pytest
 from topologicpy.CellComplex import CellComplex
 from topologicpy.Dictionary import Dictionary
 from topologicpy.Face import Face
-from topologicpy.Graph import Graph
 from topologicpy.Topology import Topology
 from topologicpy.Vertex import Vertex
 
@@ -44,9 +42,8 @@ def test_all_doors_attach_on_internal_faces_and_keep_dictionaries():
 
 def test_door_graph_has_exactly_the_planned_links():
     _, cc, planned = build_with_doors()
-    G = Graph.NetworkXGraph(Graph.ByTopology(cc, direct=False, directApertures=True, silent=True))
-    got = {frozenset((G.nodes[a]["name"], G.nodes[b]["name"])) for a, b in G.edges()}
-    assert got == {frozenset((a, b)) for a, b, _ in planned}
+    from spacetope.tgraph import door_pairs
+    assert door_pairs(cc) == {frozenset((a, b)) for a, b, _ in planned}
 
 
 def test_brep_drops_doors_documented():

@@ -76,7 +76,7 @@ Read `README.md` first (vocabulary and the engineering rules, including the inte
 `docs/TOPOLOGICPY_NOTES.md` for the topologicpy gotchas and `docs/PLAN.md` for the milestones and their gates. A change is ready when:
 
 - the gate for the milestone it touches passes, and earlier gates still pass:
-  `.venv/bin/python -m pytest -m "gate_m0 or gate_m1 or gate_m2 or gate_m3 or gate_m4 or gate_m5 or gate_m7"`;
+  `.venv-occ/bin/python -m pytest -m "gate_m0 or gate_m1 or gate_m2 or gate_m3 or gate_m4 or gate_m5 or gate_m7"`;
 - browser changes pass `cd e2e && npx playwright test` (mocked) and, for anything touching the API,
   `REAL_BACKEND=1 npx playwright test`;
 - new library behaviour you relied on is recorded in `docs/TOPOLOGICPY_NOTES.md`, marked `[RUN]` when you

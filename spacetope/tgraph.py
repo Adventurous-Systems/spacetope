@@ -1,8 +1,8 @@
 """Adapter for topologicpy's TGraph: the only module in spacetope that imports it (PLAN M9).
 
-TGraph builds the same graphs as `topologicpy.Graph` from a built complex several times faster and hands back
-plain dictionaries. Everything here degrades to `None` when TGraph is missing or a call fails, so callers keep
-their `Graph` path as the fallback. The search layer never imports this module.
+TGraph builds the graphs of a built complex and hands back plain dictionaries. Everything here returns `None`
+when TGraph is missing or a call fails, and the caller reports that: `topologicpy.Graph`, the fallback until
+PLAN0, is gone from topologicpy 0.9.97. The search layer never imports this module.
 """
 from __future__ import annotations
 
