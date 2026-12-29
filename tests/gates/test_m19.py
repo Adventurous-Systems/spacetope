@@ -171,7 +171,11 @@ def test_option_report_equals_measure_and_plain_briefs_have_none(fixtures_dir):
     verified = [o for o in options if o.ok]
     assert verified
     for o in verified:
-        assert o.analysis["affinity"] == affinity.measure(o.realised.brief, o.placement)
+        # the pipeline marks each item with how the generator treated the wish (M42); the measure itself is unchanged
+        report = dict(o.analysis["affinity"])
+        report["items"] = [{k: v for k, v in it.items() if k != "commitment"} for it in report["items"]]
+        assert report == affinity.measure(o.realised.brief, o.placement)
+        assert all("commitment" in it for it in o.analysis["affinity"]["items"])
     plain, _, _ = generate(GENERATORS["beam"], load(fixtures_dir / "three_rooms.yaml"), 0, None, "beam")
     assert plain and all("affinity" not in o.analysis for o in plain)
 
