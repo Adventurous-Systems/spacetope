@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field, replace
 
 from .. import affinity as _aff
 from ..brief import Brief, CIRCULATION, Space
-from ..doors import corridor_opening_mm, required_overlap_mm, touch_ok
+from ..doors import closed_entries, corridor_opening_mm, door_rule, entry_need_mm, exterior_entries, required_overlap_mm, touch_ok
 from ..levels import level_height_mm
 from ..units import to_mm
 from .grid import Box, any_intersection, bounds, contact_area, overlap_len, touches
@@ -250,6 +250,8 @@ def _finish(brief: Brief, placed: dict[str, Box], p: BeamParams, req_hit: int, a
         stack = (len(px & ref_planes[0]) + len(py & ref_planes[1])) / tot if tot else 0.0
     score = (p.w_required * req_hit + p.w_access * len(access) + p.w_contact_area * area / 1e6
              - p.w_perimeter * half_perim - p.w_dead * dead - p.w_dev * dev_sum + p.w_stack * stack)
+    if closed := closed_entries(brief, placed):
+        score -= p.w_required * len(closed)   # a closed outside entry weighs what a missing contact does (M30)
     return score if aff is None else score + aff
 
 
@@ -381,6 +383,93 @@ def pair_adjacent(brief: Brief, order: list[Space], extra=()) -> list[Space]:
     return [by_name[n] for n in out]
 
 
+def links(brief: Brief) -> list[tuple[str, str]]:
+    """The graph a plan grows along (M30 B): the door pairs under `access: graph`, else the named contacts."""
+    if brief.access == "graph":
+        return [(f.space, t) for f in door_rule(brief).fronts for t in f.targets]
+    return list(brief.contacts)
+
+
+def growth_order(brief: Brief, rng: random.Random, spaces: list[Space], grow: str, fixed=()) -> list[Space]:
+    """Hub, core and coalesce (M30 B): a seed, then outward along `links`, breadth first, the best connected and then
+    the largest neighbour first, with the same seed-driven swaps as `order_spaces`. The seed is the passable space
+    with the most links (`hub`), the stairs and lifts (`core`), or the largest room (`coalesce`). `fixed` names the
+    boxes already on this level (shafts from below), which `core` starts from. Spaces no link reaches start again
+    from the same rule."""
+    names = {s.name: s for s in spaces}
+    near: dict[str, set[str]] = {}
+    for a, b in links(brief):
+        near.setdefault(a, set()).add(b)
+        near.setdefault(b, set()).add(a)
+    area = lambda n: brief.space(n).w * brief.space(n).l
+    degree = lambda n: len(near.get(n, ()))
+
+    def seeds(left: list[str]) -> list[str]:
+        if grow == "core":
+            cores = [n for n in left if brief.space(n).is_vertical]
+            if cores:
+                return sorted(cores, key=lambda n: (brief.space(n).program != "stair", -degree(n)))
+        if grow == "coalesce":
+            rooms = [n for n in left if brief.space(n).program == "room"]
+            return [max(rooms or left, key=area)]
+        return [max(left, key=lambda n: (brief.space(n).passable, degree(n), -area(n)))]
+
+    out: list[str] = []
+    seen: set[str] = set()
+    queue = [n for n in fixed if grow == "core" and brief.space(n).is_vertical]
+    while len(out) < len(names):
+        if not queue:
+            queue = seeds([n for n in names if n not in seen])
+        seen.update(queue)
+        while queue:
+            n = queue.pop(0)
+            if n in names:
+                out.append(n)
+            nxt = sorted((m for m in near.get(n, ()) if m in names and m not in seen), key=lambda m: (-degree(m), -area(m), m))
+            for i in range(len(nxt) - 1):
+                if rng.random() < 0.3:
+                    nxt[i], nxt[i + 1] = nxt[i + 1], nxt[i]
+            seen.update(nxt)
+            queue += nxt
+    return [names[n] for n in out]
+
+
+def placing_order(brief: Brief, rng: random.Random, spaces: list[Space] | None, p: "BeamParams", grow: str,
+                  aff: "AffinityTerms | None", fixed=()) -> list[Space]:
+    """The order `beam_search` places a level's spaces in (shared with `StepEnv`). `grow: corridor` is the order from
+    before M30, with its room pairs and affinity runs; the other ways of growing follow the door graph instead."""
+    if grow != "corridor":
+        return growth_order(brief, rng, list(brief.spaces if spaces is None else spaces), grow, fixed)
+    order = order_spaces(brief, rng, spaces)
+    if p.pair_order:
+        order = pair_adjacent(brief, order, _must_pairs(aff))
+    if aff is not None and p.affinity_order:
+        order = aff.group_run(order)
+    return order
+
+
+def start_lengths(brief: Brief, order: list[Space], envelope: dict[str, int] | None, p: "BeamParams", grow: str) -> dict[str, int]:
+    """Lengths corridors and hubs start at, in mm: `tight_corridors`, and when the plan does not grow from a corridor,
+    each passable room whose neighbours' narrow sides need more than `tight_ratio` of its four walls, less the
+    stretch an outside entry keeps (M30 B: the M15 sum with four sides). Never outside the space's own band."""
+    out = tight_corridors(brief, order, envelope, p)
+    if grow == "corridor":
+        return out
+    keep = set(exterior_entries(brief))
+    for s in order:
+        if s.program != "room" or not s.passable:
+            continue
+        near = {b if a == s.name else a for a, b in links(brief) if s.name in (a, b)}
+        demand = sum(min(brief.space(n).nominal_mm("w"), brief.space(n).nominal_mm("l")) for n in near)
+        demand += entry_need_mm(brief) if s.name in keep else 0
+        w, l, limit = s.nominal_mm("w"), s.nominal_mm("l"), s.band("l")[1]
+        if envelope is not None:
+            limit = min(limit, max(envelope["w"], envelope["l"]))
+        if demand > p.tight_ratio * 2 * (w + l):
+            out[s.name] = max(l, min(limit, int(demand * 1.06 / 2) - w))
+    return out
+
+
 def tight_corridors(brief: Brief, spaces: list[Space], envelope: dict[str, int] | None, p: "BeamParams") -> dict[str, int]:
     """PLAN M15: corridors whose required partners, narrow side on, need more than `tight_ratio` of the two long sides
     the corridor can ever offer. Returns {corridor: length to start at in mm}. On these corridors spaces attach narrow
@@ -391,7 +480,8 @@ def tight_corridors(brief: Brief, spaces: list[Space], envelope: dict[str, int] 
     # spaces that need a corridor but name no particular one: every room when the brief has circulation (rule D8),
     # and shafts on a chained spine. They fall to whichever segment takes them, so share them out (M15b).
     explicit = {a for a, b in brief.contacts for a in (a, b) if brief.space(a).program == "corridor"}
-    shared = [s for s in spaces if (s.program == "room" and brief.circulation) or s.is_vertical]
+    # under `access: graph` nothing is shared out: every door is a contact (M30)
+    shared = [s for s in spaces if (s.program == "room" and brief.circulation) or s.is_vertical] if brief.access != "graph" else []
     shared = [s for s in shared if not any(frozenset((s.name, c.name)) in {frozenset(q) for q in brief.contacts} for c in corridors)]
     share = sum(min(s.nominal_mm("w"), s.nominal_mm("l")) for s in shared) // max(1, len(corridors))
     for c in corridors:
@@ -530,21 +620,31 @@ def stretch_corridor(cor: Box, axis: str, need: tuple[int, int], band: tuple[int
 def moves(brief: Brief, state: State, space: Space, p: BeamParams, height: int | None = None,
           envelope: dict[str, int] | None = None, context: list[Box] | None = None,
           level_z: int | None = None, tight: dict[str, int] | None = None,
-          aff: AffinityTerms | None = None) -> list[dict[str, Box]]:
-    return [new for _, new in moves_named(brief, state, space, p, height, envelope, context, level_z, tight, aff)]
+          aff: AffinityTerms | None = None, grow: str = "corridor") -> list[dict[str, Box]]:
+    return [new for _, new in moves_named(brief, state, space, p, height, envelope, context, level_z, tight, aff, grow=grow)]
 
 
 def moves_named(brief: Brief, state: State, space: Space, p: BeamParams, height: int | None = None,
                 envelope: dict[str, int] | None = None, context: list[Box] | None = None,
                 level_z: int | None = None, tight: dict[str, int] | None = None,
-                aff: AffinityTerms | None = None, at: dict | None = None) -> list[tuple[Move, dict[str, Box]]]:
-    """The placements `moves` returns, in the same order, each with its `Move` (M18).
+                aff: AffinityTerms | None = None, at: dict | None = None,
+                grow: str = "corridor") -> list[tuple[Move, dict[str, Box]]]:
+    """The placements `moves` returns, in the same order, each with its `Move` (M18). A move that leaves an outside
+    entry without a door's width of outside wall is dropped, unless every move does (M30 A). Only `grow: corridor`
+    keeps rooms off a corridor's ends (M30 B).
 
     `at` (M30 part E; None for the beam) asks for `offset` moves instead of the named ones: {(host, side): steps}, each
     step a whole number of OFFSET_STEP_MM from the host's low end along the face. A step where a named move is
     offered is skipped (that move is named). Such a move describes a layout that already exists, so the beam's habits do
     not bind it: a room may stand at a corridor's end, lie wide side on along a tight corridor, or touch a wall by less
     than a door where no door is asked for. The passes and every other check are the beam's."""
+    out = _all_moves_named(brief, state, space, p, height, envelope, context, level_z, tight, aff, at, grow)
+    if exterior_entries(brief):
+        return [mv for mv in out if not closed_entries(brief, mv[1])] or out
+    return out
+
+
+def _all_moves_named(brief, state, space, p, height, envelope, context, level_z, tight, aff, at, grow) -> list[tuple[Move, dict[str, Box]]]:
     placed = state.placed
     orientations = [False, True] if (p.rotate and space.w != space.l) else [False]
     others = list(placed.values())
@@ -554,21 +654,21 @@ def moves_named(brief: Brief, state: State, space: Space, p: BeamParams, height:
     restrict = p.attach_required_first and bool(partners & set(placed))
     targets = [n for n in placed if n in partners] if restrict else list(placed)
     out = _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z,
-                          tight=tight, aff=aff, pass_="partner" if restrict else "any", at=at)
+                          tight=tight, aff=aff, pass_="partner" if restrict else "any", at=at, grow=grow)
     if not out and restrict:  # required partner has no free face: fall back to any placed space
         out = _moves_to_named(brief, state, space, p, [n for n in placed if n not in partners], others, orientations,
-                              height, envelope, context, level_z, tight=tight, aff=aff, pass_="any", at=at)
+                              height, envelope, context, level_z, tight=tight, aff=aff, pass_="any", at=at, grow=grow)
     if not out:  # last resort: allow a door pair to graze, which door planning will then report
         out = _moves_to_named(brief, state, space, p, list(placed), others, orientations, height, envelope, context,
-                              level_z, enforce_doors=False, tight=tight, aff=aff, pass_="graze", at=at)
+                              level_z, enforce_doors=False, tight=tight, aff=aff, pass_="graze", at=at, grow=grow)
     if not out and aff is not None and aff.has_hard_rules():
         # every move broke a hard rule: keep the beam alive and let the `affinities` check (the backstop) decide
         out = _moves_to_named(brief, state, space, p, list(placed), others, orientations, height, envelope, context,
-                              level_z, enforce_doors=False, tight=tight, aff=aff, hard=False, pass_="graze", at=at)
+                              level_z, enforce_doors=False, tight=tight, aff=aff, hard=False, pass_="graze", at=at, grow=grow)
     elif at is not None:  # the beam grazes only as a last resort; a given layout may graze anywhere
         out = out + [mv for mv in _moves_to_named(brief, state, space, p, list(placed), others, orientations, height,
                                                   envelope, context, level_z, enforce_doors=False, tight=tight, aff=aff,
-                                                  pass_="graze", at=at, only_graze=True) if mv not in out]
+                                                  pass_="graze", at=at, only_graze=True, grow=grow) if mv not in out]
     return out
 
 
@@ -580,7 +680,7 @@ def _moves_to(brief, state, space, p, targets, others, orientations, height, env
 
 def _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z=None,
                     enforce_doors=True, tight=None, aff=None, hard=True, pass_="any", at=None,
-                    only_graze=False) -> list[tuple[Move, dict[str, Box]]]:
+                    only_graze=False, grow="corridor") -> list[tuple[Move, dict[str, Box]]]:
     out: list[tuple[Move, dict[str, Box]]] = []
     placed = state.placed
     # names of `others` for the flush kinds' reference space: `moves` passes list(placed.values())
@@ -598,7 +698,7 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
             for rot in orientations:
                 sw, sl, sh = dims(space, rot, height, (tight or {}).get(space.name))
                 blocked = False                                           # tight corridor: narrow side on only (M15)
-                if tight and pname in tight and space.program != "corridor" and sw != sl:
+                if tight and pname in tight and pspace.program == "corridor" and space.program != "corridor" and sw != sl:
                     along = sl if side in ("+x", "-x") else sw          # the side this space would lay along the corridor
                     blocked = along != min(sw, sl)
                 if blocked and at is None:
@@ -611,7 +711,7 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                 else:
                     axis, length = "x", sw
                     y = pbox.y1 if side == "+y" else pbox.y - sl
-                if pspace.program == "corridor" and space.program == "room":
+                if grow == "corridor" and pspace.program == "corridor" and space.program == "room":
                     long_axis = "y" if pbox.l >= pbox.w else "x"
                     if (side in ("+y", "-y") and long_axis == "y") or (side in ("+x", "-x") and long_axis == "x"):
                         if at is None:
@@ -699,26 +799,25 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
                 envelope: dict[str, int] | None = None, height: int | None = None, z0: int = 0,
                 normalise_output: bool = True, redim: bool | None = None,
                 scorer=None, trace: list | None = None, batch_scorer=None,
-                below: dict[str, Box] | None = None, derivations: list | None = None) -> list[dict[str, Box]]:
+                below: dict[str, Box] | None = None, derivations: list | None = None,
+                grow: str | None = None) -> list[dict[str, Box]]:
     """Place `spaces` (default: all) one by one. `fixed` boxes are pre-placed (cores on this level);
     `context` boxes (other levels) only count towards the envelope bounding box.
     `scorer(brief, state, progress, ref_planes) -> float` replaces the hand-weighted score (M6).
     `trace`, when a list, receives one entry per step: the full candidate pool before truncation.
     `batch_scorer(brief, states, progress, ref_planes) -> list[float]` scores a whole pool in one call (GNN).
     `below`: the finished level underneath, by name, so affinities that reach across levels can be judged (M20).
-    `derivations`, when a list, receives one entry per returned option, in order (M18): see `derivation_entry`."""
+    `derivations`, when a list, receives one entry per returned option, in order (M18): see `derivation_entry`.
+    `grow`: the way of growing (M30); None takes the brief's own."""
     p = effective_params(brief, params or BeamParams())
+    grow = grow or brief.grow or "corridor"
     rng = random.Random(seed)
-    order = order_spaces(brief, rng, spaces)
     aff = AffinityTerms.of(brief, p, below)
-    if p.pair_order:
-        order = pair_adjacent(brief, order, _must_pairs(aff))
-    if aff is not None and p.affinity_order:
-        order = aff.group_run(order)
+    order = placing_order(brief, rng, spaces, p, grow, aff, fixed or ())
     if not order and not fixed:
         return []  # nothing to place on this level (a stale `expanded: true` file can get here)
     n_steps = max(1, len(order))
-    tight = tight_corridors(brief, order, envelope, p)
+    tight = start_lengths(brief, order, envelope, p, grow)
     beam: list[State] = []
     if fixed:
         beam.append(state_from_placed(brief, dict(fixed), p, ref_planes, aff))
@@ -740,7 +839,7 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
         if batch_scorer is not None:
             cands: dict[frozenset, State] = {}
             for st in beam:
-                for mv, new in moves_named(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff):
+                for mv, new in moves_named(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff, grow=grow):
                     ns = extend_state(brief, st, new, space.name, p, ref_planes, aff, move=mv)
                     if ns.key not in cands or cands[ns.key].score < ns.score:
                         cands[ns.key] = ns   # dedupe on the hand score first; the batch scorer then ranks the survivors
@@ -753,7 +852,7 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
                     pool[ns.key] = ns
         else:
             for st in beam:
-                for mv, new in moves_named(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff):
+                for mv, new in moves_named(brief, st, space, p, height, envelope, context, level_z=z0, tight=tight, aff=aff, grow=grow):
                     ns = extend_state(brief, st, new, space.name, p, ref_planes, aff, move=mv)
                     ns.score += rng.uniform(-p.jitter, p.jitter)
                     if p.w_frontage:
@@ -770,16 +869,16 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
     results = redim_all(brief, before) if (p.redim if redim is None else redim) else before
     if derivations is not None:
         for st, pre, res in zip(beam[:p.k], before, results):
-            derivations.append(derivation_entry(brief, seed, p, order, fixed or {}, st, pre, res))
+            derivations.append(derivation_entry(brief, seed, p, order, fixed or {}, st, pre, res, grow))
     return results
 
 
 def redim_all(brief: Brief, placements: list[dict[str, Box]]) -> list[dict[str, Box]]:
     """Re-dimension finished placements the way `beam_search` does (factored out for `StepEnv`, M18)."""
     from .redim import redimension
-    if _aff.has_hard(brief):
+    if _aff.has_hard(brief) or exterior_entries(brief):
         # redimensioning keeps contacts and separations but not the 0.9 m a `touch` needs: keep the placement
-        # before it when the resized one misses a hard wish (M20)
+        # before it when the resized one misses a hard wish (M20) or closes an outside entry (M30)
         return [_redim_keeping_hard(brief, pl, redimension) for pl in placements]
     return [redimension(brief, pl) or pl for pl in placements]
 
@@ -791,6 +890,10 @@ def effective_params(brief: Brief, p: BeamParams) -> BeamParams:
         # the weight a required contact would. Without this the search prefers a room anywhere (0) over stretching a
         # segment to take it (a corridor's length deviation costs more than access was worth) — measured (M15b).
         p = replace(p, w_access=p.w_required)
+    if brief.access == "graph":
+        # the doors are the contacts, scored as required; a bonus for lying on a stair or corridor would pull rooms
+        # towards one they have no door to (M30)
+        p = replace(p, w_access=0.0)
     return p
 
 
@@ -809,7 +912,7 @@ def box_list(b: Box) -> list[int]:
 
 
 def derivation_entry(brief: Brief, seed: int, p: BeamParams, order: list[Space], fixed: dict[str, Box], st: State,
-                     before: dict[str, Box], after: dict[str, Box]) -> dict:
+                     before: dict[str, Box], after: dict[str, Box], grow: str = "corridor") -> dict:
     """One option's derivation (M18). `levels` holds one entry here; `beam_multilevel` joins one per level.
     Per level: its seed, the space order, the boxes fixed before it starts (cores; never moves), the boxes its
     moves placed (raw, before normalising) and the moves. `placement` is the option before re-dimensioning;
@@ -817,7 +920,7 @@ def derivation_entry(brief: Brief, seed: int, p: BeamParams, order: list[Space],
     from ..placement import assembly_from_placement
     level = {"level": 0, "seed": seed, "order": [s.name for s in order], "fixed": {n: box_list(b) for n, b in fixed.items()},
              "placed": {n: box_list(b) for n, b in st.placed.items() if n not in fixed}, "moves": list(st.moves)}
-    return {"brief": brief.name, "seed": seed, "params": asdict(p), "levels": [level],
+    return {"brief": brief.name, "seed": seed, "params": asdict(p), "grow": grow, "levels": [level],
             "placement": {n: box_list(b) for n, b in before.items()},
             # one level of a multi-level brief is not a whole placement: beam_multilevel signs the joined option
             "signature": [list(c) for c in assembly_from_placement(brief, after).signature()]
@@ -830,7 +933,7 @@ def _must_pairs(aff: AffinityTerms | None) -> list[tuple[str, str]]:
 
 def _redim_keeping_hard(brief: Brief, pl: dict[str, Box], redimension) -> dict[str, Box]:
     out = redimension(brief, pl)
-    return pl if out is None or _aff.hard_misses(brief, out) else out
+    return pl if out is None or _aff.hard_misses(brief, out) or (closed_entries(brief, out) and not closed_entries(brief, pl)) else out
 
 
 def normalise(placed: dict[str, Box]) -> dict[str, Box]:
