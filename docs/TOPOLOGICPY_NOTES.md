@@ -267,3 +267,42 @@ Consequences.
 - Licence: topologicpy 0.9.97 LGPL; `pythonocc-core` LGPL-3.0; OCCT LGPL-2.1 with exception. No AGPL component
   remains in the environment `[SRC]` for topologicpy's metadata, `[?]` for the conda packages (read their licence
   files before a release).
+
+## 16. TGraph as the ordinary graph library (2026-12-29, topologicpy 0.9.97, all `[RUN]` unless marked)
+
+`spacetope/tgraph.py` holds the adapter, `NamedGraph`: names in, names out. `tests/gates/test_graph.py` compares it with
+networkx on the graphs of every brief and on 100 random graphs; rerun it at every pin bump.
+
+- `TopologicalDistance(g, a, b, mode="all")` is `None` when b cannot be reached, 0 from a vertex to itself, and also
+  `None` for an index that does not exist.
+- `ShortestPathsFromSource(g, a, mode="all", edgeKey="hop", snapEndpoints=False)` is a dict `{index: [a, ..., index]}`
+  over all vertices, `None` where unreachable; `returnCost=True` gives `([...], cost)`. The default `edgeKey` is
+  `"Length"`, a geometric length. For the mean depth of one vertex `MeanDepth(g, sources=[a], mode="all")` is
+  shorter: a dict, -1.0 for an isolated vertex.
+- `DepthFirstSearch` visits neighbours in **index order**, not in the order the edges were added. Same order as networkx
+  on 75 of 300 random graphs with shuffled edges, and on 300 of 300 against networkx with sorted neighbours. Code whose
+  result depends on networkx's order (the beam's `pair_adjacent`) must number its vertices to suit.
+- `VertexConnectivity(g, a, b)` counts a direct edge as one way: for all 4,488 adjacent pairs tried it equals 1 + the
+  connectivity with that edge removed. Unreachable pairs give 0.
+- `Diameter` is `None` on a graph that is not connected.
+- `BetweennessCentrality` **rounds to six places by default** (`mantissa=6`), which can tie vertices that differ.
+  Pass `mantissa=None`; the values then equal networkx's to 1e-9 with `normalize=True, nxCompatible=True`.
+- `AddEdge` on a pair already joined returns `None` and leaves the edge as it was; networkx updates its attributes.
+- `AddVertex` and `AddEdge` write their own keys into the dictionary: `index`, `active`, and for edges `src`, `dst`,
+  `directed`. An attribute of the same name is lost.
+- Nothing above loads a geometry kernel; `Diameter` and `MeanDepth` load scipy.
+
+Time, best of 5 interleaved rounds, 32 beam placements per brief (`docs/experiments/2026-12-29_tgraph_timing.py`), in ms:
+
+| | office_30, networkx / TGraph | clinic | house_ground | small_hospital |
+|---|---|---|---|---|
+| topology classes, as they were / one-for-one on TGraph (turned copies kept) | 687 / 332 | 66 / 92 | 18 / 36 | 407 / 1545 |
+| topology classes as shipped: same code on networkx / TGraph | 80 / 110 | 14 / 22 | 6.6 / 10.7 | 191 / 233 |
+| `AssemblyGraph` construction | 10.1 / 24.8 | 3.6 / 8.9 | 2.2 / 5.1 | 16.6 / 99 |
+| `signature()` | 3.4 / 4.5 | 1.05 / 1.29 | 0.63 / 0.76 | 8.2 / 10.2 |
+| `assembly_from_placement` | 62 / 79 | 11 / 16 | 5.3 / 8.5 | 186 / 248 |
+
+The first row leaves out the contact tests; the shipped rows include them. `IsIsomorphic` colours the vertices before it searches, so it is quick where networkx searches long
+(office_30, many identical rooms) and slow where networkx refuses at once (small_hospital, many different classes).
+`topology_classes` therefore counts walls by label first and runs the exact search only where the counts agree.
+Building a TGraph costs about twice networkx even without the adapter, so `AssemblyGraph` stays on networkx.
