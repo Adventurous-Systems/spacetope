@@ -1,0 +1,26 @@
+# A flat whose hall opens onto a shared stair; it grows from the stair (M30 B).
+name: flat_on_stair_hall65
+levels: 1
+level_height: 3
+grow: core
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  stairs:
+    - {name: close_stair, w: 2.5, l: 5}
+  entry:
+    - {space: fa_hall, from: close_stair}
+spaces:
+  - {name: fa_hall, w: 1.4, l: 6.5, h: 3, program: room, through: true}
+  - {name: fa_living, w: 4.5, l: 4, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_kitchen, w: 3, l: 3, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_bed1, w: 4, l: 3.5, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_bed2, w: 3.5, l: 3, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_bath, w: 2, l: 2.2, h: 3, program: room}
+contacts:
+  - [fa_hall, fa_living]
+  - [fa_hall, fa_kitchen]
+  - [fa_hall, fa_bed1]
+  - [fa_hall, fa_bed2]
+  - [fa_hall, fa_bath]
+  - [fa_hall, close_stair]
