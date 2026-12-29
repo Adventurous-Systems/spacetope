@@ -542,7 +542,9 @@ def moves_named(brief: Brief, state: State, space: Space, p: BeamParams, height:
 
     `at` (M30 part E; None for the beam) asks for `offset` moves instead of the named ones: {(host, side): steps}, each
     step a whole number of OFFSET_STEP_MM from the host's low end along the face. A step where a named move is
-    offered is skipped (that move is named). The passes and every other check are the beam's."""
+    offered is skipped (that move is named). Such a move describes a layout that already exists, so the beam's habits do
+    not bind it: a room may stand at a corridor's end, lie wide side on along a tight corridor, or touch a wall by less
+    than a door where no door is asked for. The passes and every other check are the beam's."""
     placed = state.placed
     orientations = [False, True] if (p.rotate and space.w != space.l) else [False]
     others = list(placed.values())
@@ -563,6 +565,10 @@ def moves_named(brief: Brief, state: State, space: Space, p: BeamParams, height:
         # every move broke a hard rule: keep the beam alive and let the `affinities` check (the backstop) decide
         out = _moves_to_named(brief, state, space, p, list(placed), others, orientations, height, envelope, context,
                               level_z, enforce_doors=False, tight=tight, aff=aff, hard=False, pass_="graze", at=at)
+    elif at is not None:  # the beam grazes only as a last resort; a given layout may graze anywhere
+        out = out + [mv for mv in _moves_to_named(brief, state, space, p, list(placed), others, orientations, height,
+                                                  envelope, context, level_z, enforce_doors=False, tight=tight, aff=aff,
+                                                  pass_="graze", at=at, only_graze=True) if mv not in out]
     return out
 
 
@@ -573,7 +579,8 @@ def _moves_to(brief, state, space, p, targets, others, orientations, height, env
 
 
 def _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z=None,
-                    enforce_doors=True, tight=None, aff=None, hard=True, pass_="any", at=None) -> list[tuple[Move, dict[str, Box]]]:
+                    enforce_doors=True, tight=None, aff=None, hard=True, pass_="any", at=None,
+                    only_graze=False) -> list[tuple[Move, dict[str, Box]]]:
     out: list[tuple[Move, dict[str, Box]]] = []
     placed = state.placed
     # names of `others` for the flush kinds' reference space: `moves` passes list(placed.values())
@@ -607,7 +614,9 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                 if pspace.program == "corridor" and space.program == "room":
                     long_axis = "y" if pbox.l >= pbox.w else "x"
                     if (side in ("+y", "-y") and long_axis == "y") or (side in ("+x", "-x") and long_axis == "x"):
-                        continue  # rooms do not cap a corridor's ends; the corridor must stay stretchable
+                        if at is None:
+                            continue  # rooms do not cap a corridor's ends; the corridor must stay stretchable
+                        blocked = True  # a given layout may: cpsat puts rooms there since M42, and no named move is offered
                 min_ov = required_overlap_mm(brief, space.name, pname, p.door_mm)
                 if aff is not None:
                     min_ov = max(min_ov, aff.min_overlap(space.name, pname))
@@ -628,7 +637,7 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                 steps = {}
                 if at is not None:  # offset moves only, at the steps asked for, where no kind names the position
                     steps = {lo_t + n * OFFSET_STEP_MM: n for n in at[(pname, side)]}
-                    steps = {c: n for c, n in steps.items() if (blocked or c not in cand_offsets) and (
+                    steps = {c: n for c, n in steps.items() if (blocked or only_graze or c not in cand_offsets) and (
                         stretchable or overlap_len((c, c + length), (lo_t, hi_t)) >= min_ov)}
                     cand_offsets = sorted(steps)
                 for off in cand_offsets:
@@ -664,9 +673,11 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                             continue
                         if (box.w >= box.l) == (new[pname].w >= new[pname].l):
                             continue
-                    if enforce_doors and any(not touch_ok(brief, space.name, box, n, b, p.door_mm)
-                                             for n, b in new.items() if n != space.name):
-                        continue  # a pair that needs a door would only graze this box
+                    if enforce_doors or only_graze:
+                        grazes = any(not touch_ok(brief, space.name, box, n, b, p.door_mm)
+                                     for n, b in new.items() if n != space.name)
+                        if grazes != only_graze:
+                            continue  # a pair that needs a door would only graze this box
                     new[space.name] = box
                     if hard and aff is not None and aff.breaks_hard(new, space.name, box):
                         continue

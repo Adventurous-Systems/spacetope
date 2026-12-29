@@ -111,7 +111,7 @@ and eight other algorithms agree on 60 random graphs, on both versions. `TGraph`
 
 **Left open.**
 
-- The M30 threshold (older than this plan). The M19 test was repaired on 2026-12-29: it now compares the measure without the `commitment` marks.
+- ~~The M30 threshold~~ (older than this plan), repaired on 2026-12-29: see `docs/PLAN.md` §5. The M19 test was repaired on 2026-12-29: it now compares the measure without the `commitment` marks.
 - torch from conda-forge, when the learning track resumes.
 - A licence review of the whole conda environment before any redistribution (it carries, for example, `readline` under GPL-3.0-only).
 - The browser tests (`e2e`) were not rerun.
