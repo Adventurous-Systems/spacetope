@@ -18,6 +18,7 @@ from ortools.sat.python import cp_model
 
 from .. import affinity as _aff
 from ..brief import Brief, Space
+from ..coverage import limit_mm2
 from ..doors import LEGACY_DOOR_MM, required_overlap_mm
 from ..levels import assign_levels, core_stacks, envelope_mm, level_height_mm
 from ..placement import assembly_from_placement
@@ -425,6 +426,41 @@ class _AffinityBlock:
                 self.add(af, False)
 
 
+def _coverage_bound(m: cp_model.CpModel, V: dict[str, _Vars], most: dict[str, int], per_level: list[list[str]],
+                    limit: int, horizon: int) -> None:
+    """PLAN M43: the site area under the covered spaces is at most `limit` mm2. `most`: the largest area of each covered
+    space. Safe, not exact: two free rectangles are laid on the plan, every covered space lies inside one of them or is
+    counted by itself, and the sum of the three parts, which is never less than the ground covered, keeps the limit. An
+    open court inside a rectangle is counted, so a layout just under the limit can be missed, never one over it let in."""
+    if not most:
+        return
+    area = {}
+    for n, hi in most.items():
+        area[n] = m.NewIntVar(0, hi, f"cv_a_{n}")
+        m.AddMultiplicationEquality(area[n], [V[n].w, V[n].l])
+    for names in per_level:                  # implied: the spaces of one level do not overlap
+        m.Add(sum(area[n] for n in names) <= limit)
+    parts: list = []
+    inside: dict[str, list] = {n: [] for n in most}
+    for i in range(2):
+        x0, x1, y0, y1 = (m.NewIntVar(0, 2 * horizon, f"cv_{c}_{i}") for c in ("x0", "x1", "y0", "y1"))
+        w, l = m.NewIntVar(0, 2 * horizon, f"cv_w_{i}"), m.NewIntVar(0, 2 * horizon, f"cv_l_{i}")
+        m.Add(x1 == x0 + w); m.Add(y1 == y0 + l)
+        part = m.NewIntVar(0, limit, f"cv_part_{i}")
+        m.AddMultiplicationEquality(part, [w, l])
+        parts.append(part)
+        for n in most:
+            lit = m.NewBoolVar(f"cv_in_{n}_{i}")
+            m.Add(V[n].x >= x0).OnlyEnforceIf(lit); m.Add(V[n].x1 <= x1).OnlyEnforceIf(lit)
+            m.Add(V[n].y >= y0).OnlyEnforceIf(lit); m.Add(V[n].y1 <= y1).OnlyEnforceIf(lit)
+            inside[n].append(lit)
+    for n, hi in most.items():
+        alone = m.NewIntVar(0, hi, f"cv_alone_{n}")
+        m.Add(alone >= area[n]).OnlyEnforceIf([lit.Not() for lit in inside[n]])
+        parts.append(alone)
+    m.Add(sum(parts) <= limit)
+
+
 def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
                 hint: dict[str, Box] | None = None) -> CpsatResult:
     """`hint`: a feasible placement (e.g. from the beam) used as a CP-SAT solution hint (warm start)."""
@@ -439,9 +475,9 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
     horizon_l = min(env["l"], total_w) if env else total_w
 
     def span(name: str) -> tuple[int, int]:
-        """Levels a space occupies: one level for floor-bound spaces, the served range for shafts (M7)."""
+        """Levels a space occupies: one level for floor-bound spaces, the served range for shafts (M7) and tall rooms (M43)."""
         sp = brief.space(name)
-        return sp.serves if sp.is_shaft else (levels[name], levels[name])
+        return sp.serves if sp.serves is not None else (levels[name], levels[name])
 
     def can_touch(a: str, b: str) -> bool:
         (a0, a1), (b0, b1) = span(a), span(b)
@@ -488,7 +524,7 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
                 continue
             opts = []
             for c in circ:
-                if not can_touch(c.name, r.name):
+                if not on_level(c.name, span(r.name)[0]):      # a tall room is entered from its lowest level (M43)
                     continue
                 key = frozenset((r.name, c.name))
                 if key in lits_by_pair:
@@ -548,7 +584,7 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         for s in brief.spaces:
             if s.wishes.get("level") is not None:
                 continue
-            key = (s.program, s.w, s.l, s.h, span(s.name), partners[s.name], tuple(sorted(s.wishes.items())))
+            key = (s.program, s.w, s.l, s.h, span(s.name), partners[s.name], tuple(sorted(s.wishes.items())), s.covered)
             groups.setdefault(key, []).append(s.name)
         for names in groups.values():
             for a, b in zip(names, names[1:]):
@@ -560,6 +596,11 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         block = _AffinityBlock(m, V, span, p, 4 * max(horizon, horizon_l) + 4 * H, env, brief)
         block.build(affs)
         aff_terms = block.terms
+    limit = limit_mm2(brief)
+    if limit is not None:
+        covered = [s for s in brief.spaces if s.covered]
+        _coverage_bound(m, V, {s.name: s.band("w")[1] * s.band("l")[1] for s in covered},
+                        [[s.name for s in covered if on_level(s.name, k)] for k in range(n_levels)], limit, max(horizon, horizon_l))
     # objective
     W = m.NewIntVar(0, 2 * max(horizon, horizon_l), "W"); L = m.NewIntVar(0, 2 * max(horizon, horizon_l), "L")
     for v in V.values():

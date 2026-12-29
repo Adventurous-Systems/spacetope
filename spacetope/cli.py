@@ -10,6 +10,7 @@ import yaml
 
 from .brief import Brief, load
 from .contract import CONTRACT, EXIT_CODES, ContractError
+from .coverage import limit_mm2
 from .placement import check_complete, load_placement
 
 DEFAULT_K = 8  # options a generator looks for when nobody says (`k` in the beam, cpsat and dual parameters)
@@ -114,13 +115,16 @@ def _generate_params(args) -> dict | None:
     return {**extra, **(params or {})} if extra else params
 
 
-def _nothing_verified(options: list, info: dict, args) -> ContractError:
+def _nothing_verified(options: list, info: dict, brief: Brief, args) -> ContractError:
     """Why a run has no option to show: proven impossible, out of time, or searched without finding one."""
     if options:
         fails = [f"{name}: {detail}" for name, (ok, detail) in options[0].report.checks.items() if not ok]
         return ContractError("not_found", [f"{len(options)} layouts were made and none passes every check; the first fails " + "; ".join(fails)])
     if info.get("status") == "INFEASIBLE":
-        return ContractError("infeasible", [f"cpsat proved that no layout meets this brief with the spaces on the levels it chose (seed {args.seed})"])
+        messages = [f"cpsat proved that no layout meets this brief with the spaces on the levels it chose (seed {args.seed})"]
+        if limit_mm2(brief) is not None:
+            messages.append("it counts site coverage with a safe bound, so a layout just under coverage_max may still exist")
+        return ContractError("infeasible", messages)
     if info.get("status") == "UNKNOWN":
         return ContractError("timeout", ["cpsat ran out of its time limit before it found a layout or proved there is none"])
     return ContractError("not_found", [f"{args.generator} finished without finding a layout"])
@@ -176,7 +180,7 @@ def cmd_generate(args) -> int:
     if any(o.ok for o in options):
         emit(result)
         return 0
-    err = _nothing_verified(ranked, info, args)
+    err = _nothing_verified(ranked, info, brief, args)
     emit({**result, "error": err.to_dict()})
     return err.exit_code
 
@@ -188,6 +192,8 @@ def cmd_floors(args) -> int:
     from .pipeline import rank
     from .solve.registry import GENERATORS
     brief = _load(args.brief, prepared=False)     # each candidate count is expanded and validated on its own
+    if any(s.is_tall for s in brief.spaces):
+        raise ContractError("unsupported", ["a space names the levels it stands on (serves), so the number of floors is not open"])
     try:
         b, results = search(brief, GENERATORS[args.generator], seed=args.seed, keep=args.keep, most=args.most)
     except BriefInvalid as e:
@@ -214,9 +220,9 @@ def cmd_floors(args) -> int:
 
 def cmd_export(args) -> int:
     """OBJ and/or JSON of a realised complex, from a saved option stem or from a brief + placement."""
-    from .io.mesh import write_json, write_obj
-    if not (args.obj or args.json):
-        raise ContractError("unsupported", ["give --obj and/or --json"])
+    from .io.mesh import write_json, write_obj, write_obj_per_space
+    if not (args.obj or args.json or args.per_space):
+        raise ContractError("unsupported", ["give --obj, --per-space and/or --json"])
     if args.stem:
         from .io.brep import load as load_realised
         r = load_realised(args.stem)
@@ -232,6 +238,8 @@ def cmd_export(args) -> int:
     out = {}
     if args.obj:
         out["obj"] = str(write_obj(r, args.obj))
+    if args.per_space:
+        out["per_space"] = str(write_obj_per_space(r, args.per_space))
     if args.json:
         out["json"] = str(write_json(r, args.json))
     emit({"brief": r.brief.name, "cells": r.n_cells, "doors": len(r.doors), **out})
@@ -401,6 +409,7 @@ def main(argv=None) -> int:
     x.add_argument("--stem", help="option stem written by --save (reads .brief.json + .placement.json)")
     x.add_argument("--brief"); x.add_argument("--placement")
     x.add_argument("--obj", help="output .obj path (a .mtl is written next to it)")
+    x.add_argument("--per-space", help="output .obj path: one closed box per space, named after it and grouped by program and tags")
     x.add_argument("--json", help="output .json path")
     x.set_defaults(fn=cmd_export)
     pr = sub.add_parser("programme", help="draw briefs from a programme, or dataset rows from one (M17)")

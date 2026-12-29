@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -38,9 +38,10 @@ class Space:
     program: str = "room"
     tol: float | dict[str, tuple[float, float]] | None = None
     wishes: dict[str, Any] = field(default_factory=dict)
-    serves: tuple[int, int] | None = None   # stairs and lifts: inclusive range of levels the shaft spans (M7)
+    serves: tuple[int, int] | None = None   # inclusive range of levels: a stair's or lift's shaft (M7), a tall room (M43)
     tags: tuple[str, ...] = ()               # free labels that affinity rules select by (M19)
     affinities: tuple[dict, ...] = ()        # wishes about this space, as written (M19); read by `affinity.expand`
+    covered: bool = True                     # counts towards `site.coverage_max`; False for an open court or terrace (M43)
 
     def __post_init__(self) -> None:
         if self.program not in PROGRAMS:
@@ -97,11 +98,18 @@ class Space:
             d["tags"] = list(self.tags)
         if self.affinities:
             d["affinities"] = [dict(a) if isinstance(a, dict) else a for a in self.affinities]
+        if not self.covered:
+            d["covered"] = False
         return d
 
     @property
     def is_shaft(self) -> bool:
         return self.is_vertical and self.serves is not None
+
+    @property
+    def is_tall(self) -> bool:
+        """A space other than a stair or lift that names the levels it stands on (M43)."""
+        return self.serves is not None and not self.is_vertical
 
 
 @dataclass
@@ -136,6 +144,8 @@ class Brief:
             self.level_height = round(float(self.level_height), 3)
             if self.level_height <= 0:
                 raise BriefError("level_height must be positive")
+        if any(s.is_tall for s in self.spaces):
+            self.spaces = [self._tall(s) if s.is_tall else s for s in self.spaces]
         known = set(names) | (set() if self.expanded else set(generated_names(self)))
         known |= {str(p["name"]) for p in self.paths if isinstance(p, dict) and "name" in p}  # a contact may name a path
         norm: list[tuple[str, str]] = []
@@ -153,6 +163,21 @@ class Brief:
                 raise BriefError(f"door {a}-{b} has no matching contact")
             doors.append((a, b))
         self.door_pairs = doors
+
+    def _tall(self, s: Space) -> Space:
+        """A tall space with the height its levels give it, or a plain error (M43)."""
+        (lo, hi), n = s.serves, int(self.levels or 1)
+        if s.program == "corridor":
+            raise BriefError(f"{s.name}: a corridor stands on one level; use wishes.level instead of serves")
+        if not 0 <= lo <= hi < n:
+            raise BriefError(f"{s.name} serves levels {lo}–{hi}, the brief has levels 0–{n - 1}")
+        if s.wishes.get("level", lo) != lo:
+            raise BriefError(f"{s.name} asks for level {s.wishes['level']} but serves levels {lo}–{hi}")
+        if self.level_height is None:
+            if hi > lo:
+                raise BriefError(f"{s.name} spans several levels, so the brief needs a level_height")
+            return s
+        return replace(s, h=round((hi - lo + 1) * self.level_height, 3))
 
     @property
     def by_name(self) -> dict[str, Space]:
@@ -192,7 +217,7 @@ class Brief:
             spaces.append(Space(name=str(s["name"]), w=float(s["w"]), l=float(s["l"]), h=float(s["h"]),
                                 program=s.get("program", "room"), tol=tol, wishes=dict(s.get("wishes", {}) or {}),
                                 serves=(int(serves[0]), int(serves[1])) if serves is not None else None,
-                                tags=tags, affinities=affs))
+                                tags=tags, affinities=affs, covered=bool(s.get("covered", True))))
         contacts, door_pairs = [], []
         for c in d.get("contacts", []):
             if len(c) not in (2, 3):

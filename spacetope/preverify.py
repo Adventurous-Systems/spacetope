@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from .brief import Brief
+from .coverage import coverage_check
 from .levels import level_height_mm
 from .placement import Placement, overlaps
 
 
 def check_constraints(brief: Brief, placement: Placement) -> tuple[bool, str]:
-    """Envelope (AABB from origin) and level count, when the brief states them (M3)."""
+    """Envelope (AABB from origin) and level count, when the brief states them (M3); the levels of shafts and tall
+    rooms; the site coverage limit (M43)."""
     problems = []
     if brief.envelope:
         env = {k: int(round(v * 1000)) for k, v in brief.envelope.items()}
@@ -15,18 +17,22 @@ def check_constraints(brief: Brief, placement: Placement) -> tuple[bool, str]:
             if b.x < 0 or b.y < 0 or b.z < 0 or b.x1 > env["w"] or b.y1 > env["l"] or b.z1 > env["h"]:
                 problems.append(f"{name} leaves envelope")
     if brief.levels is not None:
-        zs = sorted({b.z for b in placement.values()})
+        zs = {b.z for b in placement.values()}
+        zs |= {k * level_height_mm(brief) for s in brief.spaces if s.is_tall for k in range(s.serves[0], s.serves[1] + 1)}
         if len(zs) != brief.levels:
             problems.append(f"{len(zs)} z-bands, brief asks {brief.levels}")
     H = level_height_mm(brief)
     for s in brief.spaces:
-        if s.is_shaft and s.name in placement:
+        if s.serves is not None and s.name in placement:
             b = placement[s.name]
             lo, hi = s.serves
             if b.z != lo * H or b.h != (hi - lo + 1) * H:
                 problems.append(f"{s.name} should span levels {lo}–{hi} (z {lo * H} mm, height {(hi - lo + 1) * H} mm), "
                                 f"got z {b.z} mm, height {b.h} mm")
-    return (not problems, "; ".join(problems) or "ok")
+    cover = coverage_check(brief, placement)
+    if cover and not cover[0]:
+        problems.append(cover[1])
+    return (not problems, "; ".join(problems) or ("ok; " + cover[1] if cover else "ok"))
 
 def check_affinities(brief: Brief, placement: Placement, show: int = 3) -> tuple[bool, str]:
     """The eighth check (PLAN M20): every `must` and `never` affinity that can be judged holds. `preverify` and

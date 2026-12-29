@@ -25,6 +25,21 @@ Every command prints one JSON document on stdout. Everything else goes to stderr
 - **An option with `ok: false` must not be shown to an architect.** It is listed so that a reader can say why.
 - `--options N` returns the best N of the options found. `N` above 8 also makes the generator look for more.
 
+`spacetope export --per-space FILE.obj` writes one closed box per space, named after the space and grouped by its program
+and tags. `--obj` still writes the merged complex, where a shared wall is one face.
+
+## Added within version 1
+
+| Where | Key | Meaning |
+|---|---|---|
+| brief, a space | `serves: [first, last]` | The levels the space stands on, for any program but `corridor`. It becomes one cell, its height follows from the levels, and its door is on the first one. Only `cpsat` places a space over more than one level. |
+| brief, a space | `covered: false` | An open court or terrace, which does not count as covered ground. |
+| brief, `site` | `coverage_max` | The ground in m² that the covered spaces of all levels together may lie over. |
+| options, `scores` | `coverage_m2` | The exact figure, only when the brief has a limit. It does not take part in the ranking. |
+
+An option over `coverage_max` fails the `constraints` check, so it has `ok: false`. `cpsat` keeps to the limit with a safe
+bound, so it can miss a layout that is just under the limit, and an `infeasible` answer then holds for that bound.
+
 ## Errors
 
 A run that gives no result an architect can use has an `error` object and an exit code of its own:
@@ -40,7 +55,7 @@ A run that gives no result an architect can use has an `error` object and an exi
 | 2 | | The command line itself cannot be read. No JSON. |
 | 3 | `invalid_brief` | The brief cannot be read, or does not validate. `problems` then adds a code and a severity to each message. |
 | 4 | `unsupported` | The request cannot be carried out as asked: a generator that cannot take this brief, a bad placement file or argument. |
-| 5 | `infeasible` | Proven: no layout exists. For `cpsat` the proof covers the levels it gave to spaces that name none. |
+| 5 | `infeasible` | Proven: no layout exists. For `cpsat` the proof covers the levels it gave to spaces that name none, and its safe bound when the brief limits coverage. |
 | 6 | `not_found` | The search ended without an option that passes every check. One may exist. |
 | 7 | `timeout` | `cpsat` ran out of time before it found a layout or proved there is none. |
 

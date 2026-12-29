@@ -116,6 +116,43 @@ def _door_corners(d) -> list[tuple[float, float, float]]:
     return [(lo, p, h0), (hi, p, h0), (hi, p, h1), (lo, p, h1)]
 
 
+def _write_mtl(path: Path) -> str:
+    """The material file next to an OBJ, one colour per program; returns its name."""
+    mtl_path = path.with_suffix(".mtl")
+    mtl_lines = []
+    for prog, (cr, cg, cb) in MTL_RGB.items():
+        mtl_lines += [f"newmtl {prog}", f"Kd {cr:.3f} {cg:.3f} {cb:.3f}", "d 1.0", ""]
+    mtl_path.write_text("\n".join(mtl_lines))
+    return mtl_path.name
+
+
+# the corners of a box, bottom then top, and its six faces, each turning anticlockwise seen from outside
+_CORNERS = ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))
+_BOX_FACES = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+
+
+def write_obj_per_space(r: Realised, path: str | Path) -> Path:
+    """One closed box per space, named after it and grouped by program and tags (M43). Shared walls are written twice,
+    once for each space, so every object is a solid of its own; `write_obj` keeps the merged complex. Spaces in a name
+    become underscores. Metres, Z up."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    word = lambda s: "_".join(str(s).split()) or "_"
+    lines = [f"# {FORMAT} v{VERSION}: {r.brief.name}; one object per space; units metres, Z up", f"mtllib {_write_mtl(path)}"]
+    used: set[str] = set()
+    for i, name in enumerate(r.names):
+        s, b = r.brief.space(name), r.placement[name]
+        title = word(name) if word(name) not in used else f"{word(name)}_{i}"
+        used.add(title)
+        lines += [f"o {title}", " ".join(["g", s.program, *(word(t) for t in s.tags)]), f"usemtl {s.program}"]
+        for cx, cy, cz in _CORNERS:
+            lines.append(f"v {(b.x1 if cx else b.x) / 1000:.3f} {(b.y1 if cy else b.y) / 1000:.3f} {(b.z1 if cz else b.z) / 1000:.3f}")
+        for f in _BOX_FACES:
+            lines.append("f " + " ".join(str(8 * i + k + 1) for k in f))
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
 def write_obj(r: Realised, path: str | Path, mtl: bool = True) -> Path:
     """One OBJ object per cell (`cell_{i}`) and per door (`door_{j}`); polygon faces; metres, Z up."""
     path = Path(path)
@@ -123,12 +160,7 @@ def write_obj(r: Realised, path: str | Path, mtl: bool = True) -> Path:
     data = complex_data(r)
     lines = [f"# {FORMAT} v{VERSION}: {r.brief.name}; units metres, Z up; {len(data['cells'])} cells, {len(r.doors)} doors"]
     if mtl:
-        mtl_path = path.with_suffix(".mtl")
-        mtl_lines = []
-        for prog, (cr, cg, cb) in MTL_RGB.items():
-            mtl_lines += [f"newmtl {prog}", f"Kd {cr:.3f} {cg:.3f} {cb:.3f}", "d 1.0", ""]
-        mtl_path.write_text("\n".join(mtl_lines))
-        lines.append(f"mtllib {mtl_path.name}")
+        lines.append(f"mtllib {_write_mtl(path)}")
     for v in data["vertices"]:
         lines.append(f"v {v[0]:.6f} {v[1]:.6f} {v[2]:.6f}")
     for c in data["cells"]:

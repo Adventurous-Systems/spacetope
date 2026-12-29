@@ -201,6 +201,11 @@
       "minItems": 2,
       "maxItems": 2
      }
+    },
+    "coverage_max": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "m2 of ground the covered spaces may lie over"
     }
    }
   },
@@ -453,7 +458,7 @@
      },
      "minItems": 2,
      "maxItems": 2,
-     "description": "first and last level, inclusive"
+     "description": "first and last level, inclusive; h then follows from the levels. Not for a corridor"
     },
     "tags": {
      "anyOf": [
@@ -473,6 +478,10 @@
      "items": {
       "$ref": "#/$defs/affinity"
      }
+    },
+    "covered": {
+     "type": "boolean",
+     "description": "false for an open court or terrace, which site.coverage_max does not count"
     }
    }
   }

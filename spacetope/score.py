@@ -8,6 +8,7 @@ from topologicpy.Face import Face
 
 from . import affinity as _affinity
 from .brief import Brief, CIRCULATION
+from .coverage import coverage_mm2, limit_mm2
 from .doors import access_graph  # noqa: F401 (re-exported; lives in doors so affinity stays kernel-free)
 from .placement import Placement
 from .realise import Realised
@@ -119,6 +120,11 @@ def daylight(brief: Brief, placement: Placement) -> float:
     return lit / len(rooms)
 
 
+def _coverage(brief: Brief, placement: Placement) -> dict[str, float]:
+    """`coverage_m2`, only for a brief with `site.coverage_max` (M43). Reported, not ranked: it is not in METRICS."""
+    return {} if limit_mm2(brief) is None else {"coverage_m2": round(coverage_mm2(brief, placement) / 1e6, 6)}
+
+
 def score(r: Realised) -> dict[str, float]:
     pairs = {c.pair for c in r.realised_contacts()}
     return {
@@ -131,6 +137,7 @@ def score(r: Realised) -> dict[str, float]:
         "envelope_fit": round(envelope_fit(r.brief, r.placement), 6),
         "daylight": round(daylight(r.brief, r.placement), 6),
         "affinity": round(_affinity.measure(r.brief, r.placement)["score"], 6),
+        **_coverage(r.brief, r.placement),
     }
 
 
@@ -193,6 +200,7 @@ def cheap_scores(brief: Brief, placement: Placement) -> dict[str, float]:
         "envelope_fit": round(envelope_fit(brief, placement), 6),
         "daylight": round(daylight(brief, placement), 6),
         "affinity": round(_affinity.measure(brief, placement)["score"], 6),
+        **_coverage(brief, placement),
     }
 
 

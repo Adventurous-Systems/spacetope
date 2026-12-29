@@ -141,8 +141,10 @@ def generate_with_fallback(brief: Brief, seed: int = 0, cpsat_seconds: float = 6
     """M30 part E: the fallback order per brief. The beam first; if none of its options verifies, `cpsat` within
     `cpsat_seconds`. Each option carries the generator that made it (`Option.generator`). `cpsat` is not
     deterministic under load (OR-Tools 9.15, tied optima), so a corpus stores the layouts it returns."""
-    from .solve.registry import GENERATORS
-    options, _, _ = generate(GENERATORS["beam"], brief, seed, params, "beam")
+    from .solve.registry import GENERATORS, unsupported_reason
+    options: list[Option] = []
+    if unsupported_reason("beam", brief) is None:      # a room over several levels goes straight to cpsat (M43)
+        options, _, _ = generate(GENERATORS["beam"], brief, seed, params, "beam")
     if any(o.ok for o in options):
         return options
     cp, _, _ = generate(GENERATORS["cpsat"], brief, seed, {"time_limit": cpsat_seconds}, "cpsat")
