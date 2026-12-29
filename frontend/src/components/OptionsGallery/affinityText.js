@@ -1,7 +1,8 @@
-// One plain sentence per missed affinity, built from the report item (see PLAN 4.10).
+// The one sentence grammar for affinities (see PLAN 4.10): the option cards read report items with it, the brief editor
+// reads what the architect wrote.
 const WISH = {
   touch: (o) => `share a wall with ${o}`,
-  near: (o, it) => `be within ${it.target} doors of ${o}`,
+  near: (o, it) => `be within ${it.target} door${it.target === 1 ? '' : 's'} of ${o}`,
   apart: (o) => `stay apart from ${o}`,
   stack: (o) => `stack over or under ${o}`,
   same_level: (o) => `be on the same level as ${o}`,
@@ -32,9 +33,45 @@ export function facadeWish(it, site) {
   return `have a wall facing ${side ? (SIDE[side] || side) : 'a given side'}`;
 }
 
-export function sentence(it, site) {
+// What the engine asks for when the brief gives no parameter (spacetope/affinity.py, DEFAULTS and RULE_PARAMS).
+export const DEFAULT_PARAM = { touch: 0.9, near: 2, stack: 0.5, facade: 1, exterior: 1 };
+export const CLUSTER_MIN = 0.001;   // a `cluster` rule asks for any shared wall at all
+
+// A parameter is said only when it is not the default; `near` always says its doors in the wish itself.
+function atLeast(it) {
+  const t = it.target;
+  if (t === null || t === undefined || it.kind === 'near' || !(it.kind in DEFAULT_PARAM)) return '';
+  if (t === DEFAULT_PARAM[it.kind] || (it.kind === 'touch' && t === CLUSTER_MIN)) return '';
+  return it.kind === 'stack' ? ` (at least ${t} overlap)` : ` (at least ${t} m)`;
+}
+
+// The wish alone, in words, with no result: "office_a should face the sun side".
+export function wishText(it, site) {
   const other = it.others.length > 1 ? `any of ${it.others.join(', ')}` : it.others[0];
   const wish = it.kind === 'facade' ? facadeWish(it, site) : WISH[it.kind](other, it);
+  return `${it.a} ${SAY[it.strength]} ${wish}${atLeast(it)}`;
+}
+
+// A group rule by tag, in the same words: "every wet space should share a wall with another wet space".
+const RULE = {
+  cluster: (r) => ['touch', `another ${r.tag} space`],
+  stack: (r) => ['stack', `another ${r.tag} space`],
+  same_level: (r) => ['same_level', `the first ${r.tag} space`],
+  apart: (r) => ['apart', `every ${r.tag2 === null || r.tag2 === r.tag ? 'other ' : ''}${r.tag2 ?? r.tag} space`],
+  near: (r) => ['near', `any ${r.tag2 === r.tag ? 'other ' : ''}${r.tag2} space`],
+};
+export function ruleText(r) {
+  const [kind, other] = RULE[r.rule](r);
+  const target = r.param ?? (r.rule === 'cluster' ? CLUSTER_MIN : DEFAULT_PARAM[kind]);
+  return wishText({ kind, a: `every ${r.tag} space`, others: [other], strength: r.strength, target });
+}
+
+// The wish as a choice in the editor, before it has a partner.
+const CHOICE = { near: 'be near (in doors)', facade: 'have a wall facing' };
+export const kindLabel = (kind) => CHOICE[kind] || WISH[kind]('').trim();
+export const sideLabel = (side) => (side === 'sun' ? 'the sun side (orientation only)' : SIDE[side]);
+
+export function sentence(it, site) {
   // a miss of 'apart' (or a hit of never/avoid) is something that exists, so report what was found
   const found = it.kind === 'apart' || it.strength === 'never' || it.strength === 'avoid';
   const got = show(it, it.value);
@@ -42,7 +79,7 @@ export function sentence(it, site) {
   if (found) detail = got ? ` — found ${got}${it.by ? ` (${it.by})` : ''}` : '';
   else if (got) detail = ` — best ${got}, needs ${show(it, it.target)}${it.by ? ` (${it.by})` : ''}`;
   else if (it.unit) detail = ' — no route';
-  return `${it.a} ${SAY[it.strength]} ${wish}${detail}`;
+  return `${wishText(it, site)}${detail}`;
 }
 
 export const missed = (aff) => aff.items.filter((it) => it.met === false)
@@ -61,8 +98,11 @@ export function turnedText(orientation) {
 // ---- SLP letters (Muther): the letter first, the plain word beside it (PLAN M19 maps A, E, I, O, X; XX is `never`)
 const LETTER_WORD = {
   A: 'absolutely necessary (must)', E: 'especially important (should)', I: 'important (should)',
-  O: 'ordinary (should)', X: 'undesirable (should not)', XX: 'prohibited (must not)',
+  O: 'ordinary (should)', U: 'unimportant (no wish)', X: 'undesirable (should not)', XX: 'prohibited (must not)',
 };
+// Weights of the letters that share the strength `should`; a wish without a weight counts 1.
+export const STANDARD_WEIGHT = { E: 4, I: 2, O: 1 };
+export const letterText = (letter) => `${letter} · ${LETTER_WORD[letter]}`;
 export const letterOf = (it) => {
   if (it.strength === 'must') return 'A';
   if (it.strength === 'never') return 'XX';
@@ -70,7 +110,7 @@ export const letterOf = (it) => {
   const w = it.weight ?? 1;
   return w >= 3 ? 'E' : w >= 2 ? 'I' : 'O';
 };
-export const letterTitle = (it) => `${letterOf(it)} · ${LETTER_WORD[letterOf(it)]}`;
+export const letterTitle = (it) => letterText(letterOf(it));
 
 // What the generator did with a wish: required (the verifier rejects a miss), pursued (searched on), reported (measured after).
 export const COMMITMENT = {
@@ -88,13 +128,6 @@ export const commitmentCounts = (aff) => {
 // The items that could not be judged, by name, so "k not measured yet" says which.
 export const unmeasuredItems = (aff) => aff.items.filter((it) => it.met === null || it.met === undefined);
 export const unmeasuredNames = (aff) => unmeasuredItems(aff).map((it) => `${it.a} ${it.kind}`).join(', ');
-
-// The wish alone, in words, with no result: "office_a should face the sun side".
-export function wishText(it, site) {
-  const other = it.others.length > 1 ? `any of ${it.others.join(', ')}` : it.others[0];
-  const wish = it.kind === 'facade' ? facadeWish(it, site) : WISH[it.kind](other, it);
-  return `${it.a} ${SAY[it.strength]} ${wish}`;
-}
 
 // Every wish of an option, grouped by the space it belongs to; hard first inside a group, misses before hits.
 export function ledger(aff) {
