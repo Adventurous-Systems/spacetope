@@ -11,11 +11,15 @@ Pure Python, no kernel.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from . import affinity
 from .brief import Brief
-from .placement import Placement
 from .solve.grid import Box, bounds
 from .units import to_mm
+
+if TYPE_CHECKING:       # the type only: placement imports TGraph, and this module needs no topologicpy
+    from .placement import Placement
 
 NAMES = ("id", "r90", "r180", "r270", "mx", "mx_r90", "mx_r180", "mx_r270")
 

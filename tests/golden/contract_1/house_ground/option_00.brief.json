@@ -1,0 +1,138 @@
+{
+ "name": "house_ground",
+ "spaces": [
+  {
+   "name": "living",
+   "w": 5.0,
+   "l": 4.5,
+   "h": 2.8,
+   "program": "room",
+   "wishes": {
+    "exterior": true
+   }
+  },
+  {
+   "name": "dining",
+   "w": 4.0,
+   "l": 3.5,
+   "h": 2.8,
+   "program": "room",
+   "wishes": {
+    "exterior": true
+   }
+  },
+  {
+   "name": "kitchen",
+   "w": 3.5,
+   "l": 3.5,
+   "h": 2.8,
+   "program": "room",
+   "wishes": {
+    "exterior": true
+   }
+  },
+  {
+   "name": "study",
+   "w": 3.0,
+   "l": 3.0,
+   "h": 2.8,
+   "program": "room",
+   "wishes": {
+    "exterior": true
+   }
+  },
+  {
+   "name": "utility",
+   "w": 2.0,
+   "l": 2.5,
+   "h": 2.8,
+   "program": "room"
+  },
+  {
+   "name": "wc",
+   "w": 1.5,
+   "l": 2.0,
+   "h": 2.8,
+   "program": "room"
+  },
+  {
+   "name": "corridor_0",
+   "w": 1.5,
+   "l": 6.0,
+   "h": 2.8,
+   "program": "corridor",
+   "wishes": {
+    "level": 0,
+    "generated": true
+   }
+  }
+ ],
+ "contacts": [
+  [
+   "corridor_0",
+   "living"
+  ],
+  [
+   "corridor_0",
+   "dining"
+  ],
+  [
+   "corridor_0",
+   "kitchen"
+  ],
+  [
+   "corridor_0",
+   "study"
+  ],
+  [
+   "corridor_0",
+   "utility"
+  ],
+  [
+   "corridor_0",
+   "wc"
+  ],
+  [
+   "living",
+   "dining",
+   {
+    "door": true
+   }
+  ],
+  [
+   "kitchen",
+   "dining",
+   {
+    "door": true
+   }
+  ],
+  [
+   "kitchen",
+   "utility",
+   {
+    "door": true
+   }
+  ]
+ ],
+ "envelope": {
+  "w": 13.0,
+  "l": 10.0,
+  "h": 2.8
+ },
+ "levels": 1,
+ "level_height": 2.8,
+ "circulation": {
+  "corridor": {
+   "w": 1.5,
+   "l": 6
+  },
+  "doors": {
+   "room": {
+    "w": 0.9,
+    "h": 2.1
+   },
+   "jamb": 0.1
+  }
+ },
+ "expanded": true
+}

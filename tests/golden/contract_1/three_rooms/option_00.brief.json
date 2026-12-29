@@ -1,0 +1,36 @@
+{
+ "name": "three_rooms",
+ "spaces": [
+  {
+   "name": "living",
+   "w": 5.0,
+   "l": 4.0,
+   "h": 3.0,
+   "program": "room"
+  },
+  {
+   "name": "kitchen",
+   "w": 3.0,
+   "l": 4.0,
+   "h": 3.0,
+   "program": "room"
+  },
+  {
+   "name": "bedroom",
+   "w": 4.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room"
+  }
+ ],
+ "contacts": [
+  [
+   "living",
+   "kitchen"
+  ],
+  [
+   "living",
+   "bedroom"
+  ]
+ ]
+}

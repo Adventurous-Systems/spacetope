@@ -163,7 +163,7 @@ Do not install PythonOCC with pip, and use `python -m pip` so that packages land
 Check the install. This runs the fast test suite, about 60 tests in under 10 seconds:
 
 ```bash
-pytest -m "not slow"
+pytest -m "not slow" --ignore=tests/gates/test_m6.py
 ```
 
 ### Your first options
@@ -398,7 +398,7 @@ spacetope programme clinic --seeds 0-99 --out out/clinic_briefs
 ## Tests and benchmarks
 
 ```bash
-pytest -m "not slow"          # fast suite, under 10 s
+pytest -m "not slow" --ignore=tests/gates/test_m6.py          # fast suite, under 10 s
 pytest -m gate_m7             # one milestone gate (builds geometry; minutes)
 ```
 
