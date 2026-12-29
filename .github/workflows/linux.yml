@@ -3,7 +3,7 @@
 name: linux
 on:
   push:
-    branches: [main]
+    branches: [main, python-312]
   pull_request:
   workflow_dispatch:
 permissions:
