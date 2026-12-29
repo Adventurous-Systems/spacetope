@@ -187,6 +187,27 @@ Consequences. A failed merge is now an object, so "`ByCells` is not `None`" is n
 which only tightens rule 1 (exact integer-mm coordinates). Selectors are still applied after `ByCells`; with 0.9.71
 they are redundant for cells but harmless, and they remain the path for older pins. Licence: LGPL-3.0-or-later.
 
+**On the PythonOCC backend (topologicpy 0.9.71, `pythonocc-core` 7.9.3, OCC 7.9; 2026-10-25, all `[RUN]`).**
+A failed merge looks different again, so the test for it changed (see "Consequences" below).
+
+| Case | topologic_core 8.0.0 | PythonOCC |
+|---|---|---|
+| exact contact, 2 boxes | 2 cells, 1 shared face | same |
+| gap 0.05 mm | empty CellComplex | **2 cells, 1 shared face** (heals, as 0.9.57 did) |
+| gap 0.5 mm | empty CellComplex | **2 cells, 0 shared faces** |
+| gap 0.5 mm, `tolerance` 1 or 10 mm | empty CellComplex | **healed: 2 cells, 1 shared face, one cell 0.004 m³ larger** |
+| disjoint (6 m apart) | empty CellComplex | **2 cells, 0 shared faces** |
+| 3 boxes, 0.5 mm gap between the 2nd and 3rd | empty CellComplex | **3 cells, 1 shared face** |
+| overlap 50 mm | 3 cells, one a 0.6 m³ sliver | same |
+| BREP written on topologic_core, read on PythonOCC | — | every cell, names restored by selectors |
+
+Consequences. "No cells" no longer catches a failed merge, because on PythonOCC the cells come back unjoined. The
+test on every backend is now: **the built cells form one group joined through shared faces.** On topologic_core
+that is exactly what an empty complex meant: every partial gap measured gives 0 cells. `realise` raises on it, and
+`built_nothing` in the smoke tests uses the same definition. Also on PythonOCC: `CellComplex.ExternalFaces` prints
+`Topology.Shells - Warning` lines to stdout, so the CLI keeps library output on stderr. Building is about 2×
+slower in kernel-heavy gates.
+
 ## 15. Behaviour changes on the move 0.9.71 → 0.9.97, `topologic_core` → PythonOCC (2026-12-28, PLAN0, all `[RUN]`)
 
 Environment: conda-forge Python 3.11.18, `pythonocc-core` 8.0.1.2, then pip `topologicpy==0.9.97`. `Core.Backend()` is
@@ -225,8 +246,9 @@ Consequences.
   gives a 0.0006 m³ sliver cell. That is the strict behaviour rule 1 assumes. Probes:
   `docs/experiments/2026-12-28_plan0_tolerance.py`.
 - **A failed merge is `None` again**, as on 0.9.57. `realise` already treats both `None` and a complex without cells as
-  a failed build. The earlier expectation that PythonOCC would return every cell with no shared face across the gap
-  was not observed on 0.9.97.
+  a failed build. The unjoined cells that 0.9.71 returned on PythonOCC (§14) are not seen on 0.9.97: three boxes with
+  a 0.5 mm, 1 mm or 12 m gap before the third give `None` at 1e-4 and at 1e-6 (2026-12-29). `realise` keeps the test
+  that the cells form one connected group, as a guard.
 - **Volumes are the check for healing.** `verify`'s `no_slivers` compares each cell's volume with its box to 1000 mm³;
   a healed 0.05 mm gap on a 12 m² face is 600 000 mm³, so it is caught.
 - **Dictionaries are dropped by `ByCells` again.** Selectors are no longer redundant: they are the only path.

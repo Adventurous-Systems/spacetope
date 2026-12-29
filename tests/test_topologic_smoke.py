@@ -35,8 +35,21 @@ def test_exact_touch_shares_one_face():
 
 
 def built_nothing(cc) -> bool:
-    """A failed merge: None on 0.9.57 and on 0.9.97 / PythonOCC, an empty CellComplex on 0.9.71 (notes §14, §15)."""
-    return cc is None or not (Topology.Cells(cc) or [])
+    """A failed merge: None on 0.9.57 and 0.9.97, an empty CellComplex on 0.9.71 with topologic_core, and on
+    0.9.71 with PythonOCC every cell with no shared face across the gap (notes §14, §15). One test covers all three: the cells are not one group joined
+    through shared faces. realise() raises on the same condition."""
+    import networkx as nx
+    cells = (Topology.Cells(cc) or []) if cc is not None else []
+    if not cells:
+        return True
+    key = lambda c: tuple(round(v, 6) for v in Vertex.Coordinates(Topology.Centroid(c)))
+    g = nx.Graph()
+    g.add_nodes_from(key(c) for c in cells)
+    for f in CellComplex.InternalFaces(cc) or []:
+        pair = Topology.SuperTopologies(f, cc, topologyType="cell") or []
+        if len(pair) == 2:
+            g.add_edge(key(pair[0]), key(pair[1]))
+    return not nx.is_connected(g)
 
 
 def test_gap_below_tolerance_never_makes_a_sliver():
@@ -61,6 +74,12 @@ def test_a_wider_tolerance_heals_a_gap_by_changing_a_volume():
             continue   # the older behaviour
         vols = sorted(Cell.Volume(c) for c in Topology.Cells(cc))
         assert len(vols) == 2 and abs(vols[1] - 48.0) > 1e-3
+
+
+def test_gap_between_two_of_three_cells_is_a_failed_merge():
+    # 0.9.97 returns None (measured 2026-12-29); 0.9.71 with PythonOCC kept all three cells and one shared face
+    assert not built_nothing(build([box(0, 0, 0, 4, 4, 3), box(4, 0, 0, 4, 4, 3), box(8, 0, 0, 4, 4, 3)]))
+    assert built_nothing(build([box(0, 0, 0, 4, 4, 3), box(4, 0, 0, 4, 4, 3), box(8.0005, 0, 0, 4, 4, 3)]))
 
 
 def test_overlap_creates_sliver_cell():

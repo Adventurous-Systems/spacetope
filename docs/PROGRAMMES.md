@@ -9,8 +9,8 @@ Three uses: a benchmark suite per building type instead of a handful of fixtures
 variation asks "does this generator still work if every room grows twenty percent"; and the training data the
 learning track needs, which is briefs by the thousand rather than by the dozen.
 
-Programmes live in `programmes/*.yaml`. Four ship with the project: `office`, `secondary_school`, `clinic`,
-`housing`.
+Programmes live in `programmes/*.yaml`. Six ship with the project: `office`, `secondary_school`, `clinic`,
+`housing`, `hospital` (corridor ward floors) and `hotel` (rooms off a corridor).
 
 ## Using them
 

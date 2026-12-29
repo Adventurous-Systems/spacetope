@@ -1,0 +1,26 @@
+# Two to four levels: public rooms on the ground floor, guest rooms off a double-loaded corridor above.
+# Drawn from fixtures/hotel_floor.yaml.
+name: hotel
+levels: {min: 2, max: 4}
+level_height: 3.0
+envelope: {area_factor: [1.8, 2.5], aspect: [1.8, 3.0]}
+circulation:
+  corridor: {w: 1.8, l: from_frontage}
+  stairs: {count: 1, w: 3, l: 5}
+  lifts: {count: 1, w: 2.4, l: 2.4}
+rooms:
+  - {type: guest_room, w: 4, l: 6, count: [8, 30], exterior: 1.0, level: upper}
+  - {type: accessible_room, w: 4.5, l: 6, count: [1, 2], exterior: 1.0, level: any}
+  - {type: suite, w: 6, l: 7, count: [0, 2], exterior: 1.0, level: upper}
+  - {type: lift_lobby, w: 5, l: 4, count_per_level: 1}
+  - {type: linen, w: 2, l: 3, count: [1, 3], level: upper}
+  - {type: lounge, w: 8, l: 6, count: 1, exterior: 1.0, level: ground,
+     attach: {type: reception, w: 4, l: 3, door: true}}
+  - {type: restaurant, w: 12, l: 8, count: [0, 1], exterior: 1.0, level: ground,
+     attach: {type: kitchen, w: 6, l: 5, door: true, attach: {type: kitchen_store, w: 3, l: 3, door: true}}}
+  - {type: back_office, w: 4, l: 3, count: 1, level: ground}
+  - {type: meeting, w: 5, l: 4, count: [0, 2], level: ground}
+  - {type: luggage, w: 2.5, l: 2.5, count: 1, level: ground}
+  - {type: plant, w: 3, l: 3, count: [0, 1], level: ground}
+  - {type: wc, w: 2, l: 3, count_per_level: 1}
+tolerance: {room: 0.10, corridor: {l: [-0.5, 2.0]}}
