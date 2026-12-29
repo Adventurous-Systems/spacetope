@@ -1,0 +1,25 @@
+# A small house: a hall, a stair, and rooms reached through rooms (M30 A, B).
+name: house_stair
+levels: 1
+level_height: 3
+grow: coalesce
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  stairs:
+    - {name: stair, w: 1.0, l: 3.2}
+  entry:
+    - {space: hall, from: exterior}
+spaces:
+  - {name: hall, w: 1.8, l: 3.2, h: 3, program: room, through: true}
+  - {name: living, w: 4.5, l: 4, h: 3, program: room, through: true, wishes: {exterior: true}}
+  - {name: kitchen, w: 3.5, l: 3.5, h: 3, program: room, through: true, wishes: {exterior: true}}
+  - {name: dining, w: 3.5, l: 3, h: 3, program: room, through: true, wishes: {exterior: true}}
+  - {name: wc, w: 1.2, l: 1.8, h: 3, program: room}
+contacts:
+  - [stair, hall]
+  - [hall, living]
+  - [hall, kitchen]
+  - [kitchen, dining]
+  - [living, dining]
+  - [hall, wc]

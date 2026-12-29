@@ -1,0 +1,23 @@
+# A flat: five rooms round a hall that is entered from outside (M30 A).
+name: flat_hall
+levels: 1
+level_height: 3
+grow: hub
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  entry:
+    - {space: fa_hall, from: exterior}
+spaces:
+  - {name: fa_hall, w: 1.4, l: 4, h: 3, program: room, through: true}
+  - {name: fa_living, w: 4.5, l: 4, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_kitchen, w: 3, l: 3, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_bed1, w: 4, l: 3.5, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_bed2, w: 3.5, l: 3, h: 3, program: room, wishes: {exterior: true}}
+  - {name: fa_bath, w: 2, l: 2.2, h: 3, program: room}
+contacts:
+  - [fa_hall, fa_living]
+  - [fa_hall, fa_kitchen]
+  - [fa_hall, fa_bed1]
+  - [fa_hall, fa_bed2]
+  - [fa_hall, fa_bath]

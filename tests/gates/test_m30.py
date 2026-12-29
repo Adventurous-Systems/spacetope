@@ -1,11 +1,15 @@
 """M30 gate, part E first (PLAN §4.9 M30; order decided 2026-12-04): any verified placement as a derivation, and
-the pipeline's fallback order. The lines of parts A-D are added when those parts start.
+the pipeline's fallback order; then parts A and B, door-graph access and ways of growing. The lines of parts C and D
+are added when those parts start.
 
 Lines here: results unchanged (the beam, as in M18), `test_derive` (every beam option re-derives; >= 90% of verified
 `cpsat` placements on `school_l_corridor`, `house_ground` and `gallery_rich` re-derive and replay to the same
 signature; the share of `offset` moves is recorded), `test_stored_layouts_reproduce` (a stored `cpsat` layout gives
 the same derivation in two runs at once, so under load) and `test_wings` (`school_l_corridor` has a verified option
 on each of seeds 0-4 through the fallback order).
+
+Parts A and B, on the briefs in `fixtures/growth/` (kept out of `fixtures/`, which stored baselines glob):
+`test_graph_access`, `test_entry`, `test_grow`, `test_recorded`.
 
 `cpsat` itself is not deterministic under load (OR-Tools 9.15 returns different tied optima; measured 2026-12-04),
 and no solver setting fixed it. Decided 2026-12-04 (option a): a corpus stores each `cpsat` layout and is reproduced
@@ -140,3 +144,84 @@ def test_wings():
         ok = [o for o in options if o.ok]
         assert ok, f"school_l_corridor seed {seed}: no verified option through beam then cpsat"
         assert all(o.generator in ("beam", "cpsat") for o in options)
+
+
+# --- parts A and B: door-graph access and ways of growing ---------------------------------------------------------
+GROWTH = ROOT / "fixtures" / "growth"
+
+
+def grown(name, seeds, grow=None, folder=GROWTH):
+    """Every option of the beam over `seeds`, through the pipeline (so built by the kernel and fully verified)."""
+    from dataclasses import replace
+
+    from spacetope.pipeline import generate
+
+    brief = load(folder / f"{name}.yaml")
+    if grow:
+        brief = replace(brief, grow=grow)
+    return [o for s in seeds for o in generate(GENERATORS["beam"], brief, s, None, "beam")[0]]
+
+
+def _bare_wall(name, placement) -> int:
+    """The longest stretch of one space's walls that no neighbour touches, in mm. Written apart from
+    `doors.outside_wall_mm`, which also asks for a clear way out and so never gives more than this."""
+    from spacetope.solve.grid import touches
+
+    box, best = placement[name], 0
+    for side, along in (("+x", "y"), ("-x", "y"), ("+y", "x"), ("-y", "x")):
+        lo, hi = box.interval(along)
+        covered = {mm for n, o in placement.items() if n != name and touches(box, o, side)[0]
+                   for mm in range(max(lo, o.interval(along)[0]), min(hi, o.interval(along)[1]))}
+        run = 0
+        for mm in range(lo, hi):
+            run = 0 if mm in covered else run + 1
+            best = max(best, run)
+    return best
+
+
+@pytest.mark.parametrize("name", ("cottage", "flat_hall"))
+def test_graph_access(name):
+    brief = load(GROWTH / f"{name}.yaml")
+    assert brief.access == "graph" and brief.grow == "hub"
+    options = grown(name, (0, 1))
+    ok = [o for o in options if o.ok and o.report.checks["doors"][0]]
+    print(json.dumps({"brief": name, "verified": len(ok), "options": len(options)}))
+    assert len(options) == 16 and len(ok) >= 14, f"{name}: {len(ok)} of {len(options)} verify"
+    for o in ok:  # one door per contact, no more
+        assert {d.pair for d in o.realised.doors} == {frozenset(c) for c in o.realised.brief.contacts}
+
+
+@pytest.mark.parametrize("name, entry", (("cottage", "living"), ("flat_hall", "fa_hall"), ("house_stair", "hall")))
+def test_entry(name, entry):
+    options = grown(name, (0, 1))
+    ok = [o for o in options if o.ok]
+    print(json.dumps({"brief": name, "verified": len(ok), "options": len(options)}))
+    assert all(_bare_wall(entry, o.placement) >= 1100 for o in ok), f"{name}: an entry without its outside wall"
+    assert len(options) == 16 and len(ok) >= 12, f"{name}: {len(ok)} of {len(options)} verify"
+
+
+@pytest.mark.parametrize("grow, name", (("corridor", "eight_rooms_corridor"), ("hub", "flat_hall"),
+                                        ("core", "flat_on_stair_hall65"), ("coalesce", "house_stair")))
+def test_grow(grow, name):
+    options = grown(name, (0,), grow, ROOT / "fixtures" if grow == "corridor" else GROWTH)
+    ok = [o for o in options if o.ok]
+    print(json.dumps({"grow": grow, "brief": name, "verified": len(ok), "options": len(options)}))
+    assert len(options) == 8 and len(ok) >= 6, f"{grow} on {name}: {len(ok)} of {len(options)} verify"
+    first = {"hub": "fa_hall", "core": "close_stair", "coalesce": "living"}.get(grow)
+    assert all(first in (None, o.growth["order"][0][0]) for o in ok), "grown from the wrong seed"
+
+
+def test_recorded():
+    """The fields that exist after parts A and B; `unit` and the copy operations come with part C."""
+    from spacetope.step import contacts, replay
+
+    for name in sorted(p.stem for p in GROWTH.glob("*.yaml")):
+        brief = brief_of(f"growth/{name}")
+        for o in grown(name, (0,)):
+            d = json.loads(json.dumps(o.to_dict()))
+            assert d["access"] == "graph" and d["grow"] == brief.grow
+            assert sorted(n for level in d["order"] for n in level) == sorted(brief.by_name)
+        ders: list = []
+        for pl, d in zip(GENERATORS["beam"](brief, None, 0, derivations=ders), ders, strict=True):
+            assert d["grow"] == brief.grow
+            assert contacts(replay(brief, d).option()) == contacts(pl), f"{name}: the record does not replay"
