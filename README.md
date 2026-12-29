@@ -160,7 +160,7 @@ python -m pip install -e ".[dev]"      # engine + web server + test tools
 
 Do not install PythonOCC with pip, and use `python -m pip` so that packages land in the active environment.
 
-Check the install. This runs the fast test suite, about 60 tests in under 10 seconds:
+Check the install. This runs the fast test suite, about 420 tests in about 2 minutes:
 
 ```bash
 pytest -m "not slow" --ignore=tests/gates/test_m6.py
@@ -398,7 +398,7 @@ spacetope programme clinic --seeds 0-99 --out out/clinic_briefs
 ## Tests and benchmarks
 
 ```bash
-pytest -m "not slow" --ignore=tests/gates/test_m6.py          # fast suite, under 10 s
+pytest -m "not slow" --ignore=tests/gates/test_m6.py          # fast suite, about 2 min
 pytest -m gate_m7             # one milestone gate (builds geometry; minutes)
 ```
 

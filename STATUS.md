@@ -1,6 +1,6 @@
 # spacetope — status
 
-**Date:** 2026-12-21 (§2.8 added; the rest as of 2026-10-24) · **Branch:** `main` (M0–M17 and the relicensing merged) · **Next:** §2.8, then §2
+**Date:** 2026-12-30 (table and Wave 1 note; §2 as of 2026-12-21) · **Branch:** `python-312` (Waves 0 and 1, not merged into `main`) · **Next:** Wave 2 of `docs/INTEGRATED_PLAN_M30-M38.md`
 
 Turn an architect's list of spaces into candidate non-manifold cell complexes, verify them, score them, and
 offer the architect a choice. Full context in `docs/PLAN.md`; that file's §0 explains the idea in plain words
@@ -45,6 +45,14 @@ the engine.
 | M27 | Field briefs: site outline, paths, relaxation, stack-up, options per aspect (`field.py`) | done | 10 |
 | M28 | Live field canvas and `/api/field/*` | done | 4 browser tests |
 | M29 | Bodies on springs in a 3D void: storey cells, free-cell sketch (`volume.py`), `volume` canvas mode | done | 19, and 4 browser tests |
+| M18a | Versioned contract, exit codes, schemas | built; the Linux job has not run and `v0.18.0` is not tagged | 35 |
+| M43 | Tall rooms and site coverage | done | 23 |
+| M30 A, B | Door-graph access, ways of growing | done; part C open | with M30 |
+| F4 | Wishes written as sentences in the brief editor | done | 13, and browser tests |
+| Graph layer | Classes, scores and analysis on TGraph; the assembly graph stays on networkx | done | 105 |
+
+**2026-12-30, Wave 1 closed:** 791 tests collected without M6, 423 of them fast (about 2 minutes); all pass, and so do
+the browser tests, mocked and against the live API. The counts and dates below are older.
 
 **430 tests** collected in total, 176 of them fast (2026-11-15, after M21). Every gate was rerun green after M20; after M21 the fast suite and the M1, M5, M7, M10, M19, M20 and M21 gates were rerun green. All green as of 2026-10-04 on topologicpy 0.9.71; on 2026-11-15
 M19 added 66 (35 fast unit tests, 31 in the gate), and the fast suite and the M1, M3, M7, M8, M10, M11, M15 and M17
@@ -578,7 +586,7 @@ first when work resumes:
   `gate_choose`.
 - **Size.** About 20–23 weeks on one track, 15–17 on the critical path, plus about 4 weeks for §10 and §11. These
   are plan estimates, not measurements.
-- **First step when work resumes:** Wave 0 (plan §4): stack the branches, re-run the M30 prototype and the M31
+- **First step (done 2026-12-29; Wave 1 closed 2026-12-30):** Wave 0 (plan §4): stack the branches, re-run the M30 prototype and the M31
   measured table, add `row_id` and `ROW_SCHEMA.md`, build the tier-0 corpus cache, measure the M31 D2/D3 baseline.
 - **Open decisions for the architect:** the plan's §9, twelve items (a possible fourth proposal "M32", the
   numbering, the base branch, ranking and selection, door and egress values, room lists, transformer tokens,
