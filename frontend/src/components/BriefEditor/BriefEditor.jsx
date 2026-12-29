@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import useAppStore from '../../stores/appStore';
+import Wishes from './Wishes';
+import { hasWishes, pruneWishes } from './wishModel';
 import './BriefEditor.css';
 
 const SPACE_PROGRAMS = ['room', 'corridor', 'void'];
@@ -22,8 +24,9 @@ export default function BriefEditor() {
   const brief = useAppStore((s) => s.brief);
   const setBrief = useAppStore((s) => s.setBrief);
   const expanded = useAppStore((s) => s.expanded);
-  const problems = useAppStore((s) => s.problems);
-  const warnings = useAppStore((s) => s.warnings);
+  const allProblems = useAppStore((s) => s.problems);
+  const allWarnings = useAppStore((s) => s.warnings);
+  const loads = useAppStore((s) => s.loads);
   const capabilities = useAppStore((s) => s.capabilities);
   const generator = useAppStore((s) => s.generator);
   const setGenerator = useAppStore((s) => s.setGenerator);
@@ -35,6 +38,10 @@ export default function BriefEditor() {
 
   const names = useMemo(() => (brief ? [...brief.spaces.map((s) => s.name), ...generatedNames(brief)] : []), [brief]);
   const levels = brief?.levels || 1;
+  // what the engine says about one wish is shown beside that wish, not here
+  const problems = allProblems.filter((p) => !p.where);
+  const warnings = allWarnings.filter((p) => !p.where);
+  const wishErrors = allProblems.filter((p) => p.where && p.severity !== 'warning').length;
   const circ = brief?.circulation || null;
   const contacts = brief?.contacts || [];
   const doors = circ?.doors || {};
@@ -57,7 +64,8 @@ export default function BriefEditor() {
   const addSpace = () => patch({ spaces: [...brief.spaces, { name: `space_${brief.spaces.length + 1}`, w: 4, l: 3, h: 3, program: 'room' }] });
   const removeSpace = (i) => {
     const name = brief.spaces[i].name;
-    patch({ spaces: brief.spaces.filter((_, j) => j !== i), contacts: contacts.filter((c) => c[0] !== name && c[1] !== name) });
+    const rest = { ...brief, spaces: brief.spaces.filter((_, j) => j !== i), contacts: contacts.filter((c) => c[0] !== name && c[1] !== name) };
+    setBrief(hasWishes(brief) ? pruneWishes(rest, name) : rest);
   };
   const setContacts = (cs) => patch({ contacts: cs });
   const addContact = () => setContacts([...contacts, [names[0], names[1] || names[0]]]);
@@ -213,6 +221,13 @@ export default function BriefEditor() {
             <button onClick={addContact}>+ contact</button>
           </div>
 
+          <Wishes key={loads} names={names} />
+
+          {wishErrors > 0 && (
+            <div className="brief__problem brief__problem--error" data-testid="wish-errors">
+              {wishErrors} {wishErrors === 1 ? 'problem' : 'problems'} under Wishes and site, shown beside the wish
+            </div>
+          )}
           {problems.length > 0 && (
             <ul className="brief__problems" data-testid="brief-problems">
               {problems.map((p, i) => (
