@@ -21,11 +21,11 @@ Adapter rule: no topologicpy here (tested by the M18 gate).
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .brief import Brief, Space
 from .levels import assign_levels, core_stacks, envelope_mm, level_height_mm, shafts
-from .solve.beam import (OFFSET_STEP_MM, AffinityTerms, BeamParams, Move, State, box_list, effective_params, extend_state, moves_named, normalise,
+from .solve.beam import (OFFSET_STEP_MM, AffinityTerms, BeamParams, Move, State, box_list, effective_params, extend_state, look_ahead, moves_named, normalise,
                          placing_order, planes, redim_all, seed_moves, start_lengths, state_from_placed)
 from .solve.grid import OPPOSITE, Box, bounds, contact_area
 from .spacegraph import SIDES, Contact
@@ -102,6 +102,7 @@ class StepEnv:
         self.aff, self.fixed, self.z0, self.context, self.ref_planes = aff, fixed, z0, context, ref_planes
         self.order = order
         self.tight = start_lengths(b, order, self.envelope, p, self.grow)
+        self.ahead = look_ahead(b, p, order, fixed, self.envelope, context, self.tight)
         if fixed:
             self.state: State | None = state_from_placed(b, dict(fixed), p, ref_planes, aff)
         elif order:
@@ -143,7 +144,10 @@ class StepEnv:
         space = self.order[self.i]
         if self.state is None:
             return [] if at is not None else seed_moves(space, self.params, self.H, self.tight, self.z0)
-        return moves_named(self.brief, self.state, space, self.params, **self.move_context(), at=at)
+        out = moves_named(self.brief, self.state, space, self.params, **self.move_context(), at=at)
+        if self.ahead is None:
+            return out
+        return [mv for mv in out if self.ahead.broken(mv[1]) is None] or out   # none left: as the beam then goes on (M31)
 
     def legal_moves(self) -> list[Move]:
         return [m for m, _ in self.legal()]
@@ -199,7 +203,7 @@ class StepEnv:
         self.__dict__.update(self._undo.pop())
         return self.obs()
 
-    _KEYS = ("level", "aff", "fixed", "z0", "context", "ref_planes", "order", "tight", "state", "i", "partial", "done")
+    _KEYS = ("level", "aff", "fixed", "z0", "context", "ref_planes", "order", "tight", "ahead", "state", "i", "partial", "done")
 
     def _save(self) -> dict:
         return {k: getattr(self, k) for k in self._KEYS}  # all replaced, never mutated in place
@@ -292,7 +296,8 @@ def derive(brief: Brief, placement: dict[str, Box], params: BeamParams | None = 
     for c in target:
         by_space.setdefault(c[0], set()).add(c)
         by_space.setdefault(c[2], set()).add(c)
-    env = StepEnv(brief, params, seed, grow)
+    # the layout is given, so nothing is to be kept open for it; its record says so and `replay` reads that (M31)
+    env = StepEnv(brief, replace(params or BeamParams(), doors_ahead=False), seed, grow)
     env.reset()
     if env.multi:
         H = env.H
@@ -434,6 +439,8 @@ def derive(brief: Brief, placement: dict[str, Box], params: BeamParams | None = 
 
 def replay(brief: Brief, derivation: dict, params: BeamParams | None = None) -> StepEnv:
     """Step a derivation (the beam's or `derive`'s) through `StepEnv`, following its order; the env when done."""
+    # a record from before M31 has no `doors_ahead`: it was made without
+    params = replace(params or BeamParams(), doors_ahead=derivation.get("params", {}).get("doors_ahead", False))
     env = StepEnv(brief, params, derivation["seed"], derivation.get("grow"))
     env.reset()
     for lv in derivation["levels"]:

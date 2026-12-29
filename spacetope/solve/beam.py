@@ -15,6 +15,7 @@ from ..brief import Brief, CIRCULATION, Space
 from ..doors import closed_entries, corridor_opening_mm, door_rule, entry_need_mm, exterior_entries, required_overlap_mm, touch_ok
 from ..levels import level_height_mm
 from ..units import to_mm
+from .ahead import Ahead
 from .grid import Box, any_intersection, bounds, contact_area, overlap_len, touches
 
 HSIDES = ("+x", "-x", "+y", "-y")
@@ -41,6 +42,8 @@ class BeamParams:
                                    # makes the beam leave rooms off the corridor, so it is off; tight_corridors does the job
     tight_ratio: float = 0.75      # a corridor is tight when its partners' narrow sides need more than this share of its two sides (PLAN M15)
     w_affinity: float = 8.0        # per unit of soft weight for a touch/apart/stack/same_level affinity met (PLAN M20); 0 turns it off
+    doors_ahead: bool | None = None  # drop moves after which a door the brief needs can no longer be made (M31 C1); None = only
+                                   # under `access: graph`, so layouts from before M31 stay as they were
     affinity_order: bool = True    # spaces joined by stack/touch group affinities are placed as one run after the corridors (M20)
 
 
@@ -818,6 +821,7 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
         return []  # nothing to place on this level (a stale `expanded: true` file can get here)
     n_steps = max(1, len(order))
     tight = start_lengths(brief, order, envelope, p, grow)
+    ahead = look_ahead(brief, p, order, fixed, envelope, context, tight)
     beam: list[State] = []
     if fixed:
         beam.append(state_from_placed(brief, dict(fixed), p, ref_planes, aff))
@@ -831,6 +835,7 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
         rest = order[1:]
     for step, space in enumerate(rest, start=1):
         pool: dict[frozenset, State] = {}
+        every: list[State] = []        # with look-ahead: a dropped state must not hide another with the same relations
         progress = step / n_steps
         if scorer is not None and batch_scorer is None:
             # learned per-state scorer: apply it after merging duplicates, like the batch path (3,437 -> ~600 calls)
@@ -857,13 +862,16 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
                     ns.score += rng.uniform(-p.jitter, p.jitter)
                     if p.w_frontage:
                         ns.score -= p.w_frontage * frontage_shortfall(brief, ns.placed, rest[step:], envelope)
+                    if ahead is not None:
+                        every.append(ns)
                     if ns.key not in pool or pool[ns.key].score < ns.score:
                         pool[ns.key] = ns
         if not pool:
             return []
         if trace is not None:
             trace.append({"step": step, "progress": progress, "ref_planes": ref_planes, "pool": list(pool.values())})
-        beam = sorted(pool.values(), key=lambda s: -s.score)[:p.beam_width]
+        beam = (ahead and _best_open(ahead, every or list(pool.values()), p.beam_width)
+                or sorted(pool.values(), key=lambda s: -s.score)[:p.beam_width])
     beam.sort(key=lambda s: -s.score)
     before = [normalise(st.placed) if normalise_output else dict(st.placed) for st in beam[:p.k]]
     results = redim_all(brief, before) if (p.redim if redim is None else redim) else before
@@ -871,6 +879,20 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
         for st, pre, res in zip(beam[:p.k], before, results):
             derivations.append(derivation_entry(brief, seed, p, order, fixed or {}, st, pre, res, grow))
     return results
+
+
+def _best_open(ahead: Ahead, states: list[State], width: int) -> list[State]:
+    """The best `width` states, one per relation key, that keep every door possible. Best first, so few are tested. An
+    empty list when none does: the search then goes on as it would without look-ahead, and the checks say what failed."""
+    out: list[State] = []
+    seen: set = set()
+    for st in sorted(states, key=lambda s: -s.score):
+        if st.key not in seen and ahead.broken(st.placed) is None:
+            seen.add(st.key)
+            out.append(st)
+            if len(out) == width:
+                break
+    return out
 
 
 def redim_all(brief: Brief, placements: list[dict[str, Box]]) -> list[dict[str, Box]]:
@@ -894,7 +916,14 @@ def effective_params(brief: Brief, p: BeamParams) -> BeamParams:
         # the doors are the contacts, scored as required; a bonus for lying on a stair or corridor would pull rooms
         # towards one they have no door to (M30)
         p = replace(p, w_access=0.0)
-    return p
+    return replace(p, doors_ahead=brief.access == "graph") if p.doors_ahead is None else p
+
+
+def look_ahead(brief: Brief, p: BeamParams, order: list[Space], fixed, envelope, context, tight) -> Ahead | None:
+    """The door look-ahead of one level, or None when `p` leaves it out (shared with `StepEnv`, M31)."""
+    if not p.doors_ahead:
+        return None
+    return Ahead(brief, [*(fixed or {}), *(s.name for s in order)], p.door_mm, envelope, context, tight, p.rotate)
 
 
 def seed_moves(first: Space, p: BeamParams, height: int | None, tight: dict[str, int], z0: int
