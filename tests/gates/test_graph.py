@@ -203,3 +203,14 @@ def test_tgraph_has_one_importer():
     assert users == ["tgraph.py"]
 
 
+# --- line 3: topology classes --------------------------------------------------------------------------------------
+@BRIEFS
+def test_topology_classes_are_unchanged(name):
+    brief, pls = case(name)
+    got = topology_classes(brief, pls)
+    assert got == REFERENCE[name]["classes"] == nx_classes(brief, pls)
+    g, G = side_graph(brief, pls[0]), nx_side_graph(brief, pls[0])
+    assert g.nodes() == list(G.nodes(data=True)) and sorted(e[:2] for e in g.edges()) == sorted(G.edges)
+    assert all(G.edges[a, b] == d for a, b, d in g.edges())
+
+

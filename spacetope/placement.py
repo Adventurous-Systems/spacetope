@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 
 from .brief import Brief
 from .solve.grid import Box, contact_area, intersects, overlap_len, OPPOSITE
 from .spacegraph import AssemblyGraph, Contact, HORIZONTAL_SIDES, SIDES
+from .tgraph import NamedGraph
 
 Placement = dict[str, Box]
 
@@ -93,19 +95,30 @@ def _symmetries() -> list[dict[str, str]]:
     return out
 
 
-def side_graph(brief: Brief, placement: Placement):
+def side_graph(brief: Brief, placement: Placement) -> NamedGraph:
     """Directed graph of shared walls: a -> b carries the side of a that touches b. Node label = program + size."""
-    import networkx as nx
-    g = nx.DiGraph()
-    for s in brief.spaces:
-        if s.name in placement:
-            g.add_node(s.name, kind=f"{s.program}:{min(s.w, s.l):g}x{max(s.w, s.l):g}x{s.h:g}")
-    names = list(g.nodes)
+    return _side_graph(*_shared_walls(brief, placement))
+
+
+def _shared_walls(brief: Brief, placement: Placement) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
+    """Label per placed space, and (a, side of a, b) per shared wall, each wall once from either side."""
+    kinds = {s.name: f"{s.program}:{min(s.w, s.l):g}x{max(s.w, s.l):g}x{s.h:g}" for s in brief.spaces if s.name in placement}
+    names = list(kinds)
+    walls = []
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             for side in SIDES:
                 if contact_area(placement[a], placement[b], side) > 0:
-                    g.add_edge(a, b, side=side); g.add_edge(b, a, side=OPPOSITE[side])
+                    walls += [(a, side, b), (b, OPPOSITE[side], a)]
+    return kinds, walls
+
+
+def _side_graph(kinds: dict[str, str], walls: list[tuple[str, str, str]]) -> NamedGraph:
+    g = NamedGraph(directed=True)
+    for name, kind in kinds.items():
+        g.add_node(name, kind=kind)
+    for a, side, b in walls:
+        g.add_edge(a, b, side=side)
     return g
 
 
@@ -113,28 +126,33 @@ def topology_classes(brief: Brief, placements: list[Placement]) -> list[int]:
     """Class index per placement. Two placements are in one class when their shared-wall graphs, with the side of
     every contact, are isomorphic under some symmetry of the plan (rotation, mirror) and any swap of identical
     spaces. So "kitchen on the long wall of the living room" and "kitchen on its short wall" differ, while a mirrored
-    plan or two identical offices trading places do not (PLAN M9, refined in M12)."""
-    import networkx as nx
-    from networkx.algorithms.isomorphism import categorical_edge_match, categorical_node_match
-    nm, em = categorical_node_match("kind", None), categorical_edge_match("side", None)
+    plan or two identical offices trading places do not (PLAN M9, refined in M12).
+
+    Isomorphic graphs hold the same walls once names are replaced by labels, so that count is compared first and the
+    exact search runs only where it agrees."""
+    def count(kinds, walls) -> Counter:
+        return Counter((kinds[a], side, kinds[b]) for a, side, b in walls)
+
     syms = _symmetries()
-    reps: list = []
+    classes: list[tuple[Counter, NamedGraph]] = []
     out: list[int] = []
     for pl in placements:
-        g = side_graph(brief, pl)
-        found = None
-        for k, r in enumerate(reps):
-            if g.number_of_edges() != r.number_of_edges():
-                continue
-            for T in syms:
-                gt = g.copy()
-                for _a, _b, d in gt.edges(data=True):
-                    d["side"] = T[d["side"]]
-                if nx.is_isomorphic(gt, r, node_match=nm, edge_match=em):
-                    found = k; break
-            if found is not None:
-                break
+        kinds, walls = _shared_walls(brief, pl)
+        turned = [[(a, T[side], b) for a, side, b in walls] for T in syms]
+        counts = [count(kinds, w) for w in turned]
+        graphs: dict[int, NamedGraph] = {}      # per symmetry, built when first needed
+
+        def same(cls_count: Counter, cls: NamedGraph) -> bool:
+            for i, c in enumerate(counts):
+                if c == cls_count:
+                    if i not in graphs:
+                        graphs[i] = _side_graph(kinds, turned[i])
+                    if graphs[i].is_isomorphic(cls, "kind", "side"):
+                        return True
+            return False
+        found = next((k for k, cls in enumerate(classes) if same(*cls)), None)
         if found is None:
-            reps.append(g); found = len(reps) - 1
+            found = len(classes)
+            classes.append((count(kinds, walls), _side_graph(kinds, walls)))
         out.append(found)
     return out
