@@ -1,0 +1,229 @@
+{
+ "name": "two_levels_stair",
+ "spaces": [
+  {
+   "name": "office_a",
+   "w": 4.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 0,
+    "exterior": true
+   }
+  },
+  {
+   "name": "office_b",
+   "w": 4.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 0,
+    "exterior": true
+   }
+  },
+  {
+   "name": "kitchen",
+   "w": 3.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 0
+   }
+  },
+  {
+   "name": "wc_0",
+   "w": 2.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 0
+   }
+  },
+  {
+   "name": "office_c",
+   "w": 4.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 1,
+    "exterior": true
+   }
+  },
+  {
+   "name": "office_d",
+   "w": 4.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 1,
+    "exterior": true
+   }
+  },
+  {
+   "name": "meeting",
+   "w": 5.0,
+   "l": 4.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 1
+   }
+  },
+  {
+   "name": "wc_1",
+   "w": 2.0,
+   "l": 3.0,
+   "h": 3.0,
+   "program": "room",
+   "wishes": {
+    "level": 1
+   }
+  },
+  {
+   "name": "corridor_0",
+   "w": 1.8,
+   "l": 10.0,
+   "h": 3.0,
+   "program": "corridor",
+   "wishes": {
+    "level": 0,
+    "generated": true
+   }
+  },
+  {
+   "name": "corridor_1",
+   "w": 1.8,
+   "l": 10.0,
+   "h": 3.0,
+   "program": "corridor",
+   "wishes": {
+    "level": 1,
+    "generated": true
+   }
+  },
+  {
+   "name": "stair",
+   "w": 3.0,
+   "l": 5.0,
+   "h": 6.0,
+   "program": "stair",
+   "wishes": {
+    "generated": true
+   },
+   "serves": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "lift",
+   "w": 2.5,
+   "l": 2.5,
+   "h": 6.0,
+   "program": "elevator",
+   "wishes": {
+    "generated": true
+   },
+   "serves": [
+    0,
+    1
+   ]
+  }
+ ],
+ "contacts": [
+  [
+   "corridor_0",
+   "office_a"
+  ],
+  [
+   "corridor_0",
+   "office_b"
+  ],
+  [
+   "corridor_0",
+   "kitchen"
+  ],
+  [
+   "corridor_0",
+   "wc_0"
+  ],
+  [
+   "corridor_1",
+   "office_c"
+  ],
+  [
+   "corridor_1",
+   "office_d"
+  ],
+  [
+   "corridor_1",
+   "meeting"
+  ],
+  [
+   "corridor_1",
+   "wc_1"
+  ],
+  [
+   "stair",
+   "corridor_0",
+   {
+    "door": true
+   }
+  ],
+  [
+   "stair",
+   "corridor_1",
+   {
+    "door": true
+   }
+  ],
+  [
+   "lift",
+   "corridor_0",
+   {
+    "door": true
+   }
+  ],
+  [
+   "lift",
+   "corridor_1",
+   {
+    "door": true
+   }
+  ]
+ ],
+ "envelope": {
+  "w": 20.0,
+  "l": 14.0,
+  "h": 6.0
+ },
+ "levels": 2,
+ "level_height": 3.0,
+ "circulation": {
+  "corridor": {
+   "w": 1.8,
+   "l": 10
+  },
+  "stairs": [
+   {
+    "name": "stair",
+    "w": 3,
+    "l": 5
+   }
+  ],
+  "lifts": [
+   {
+    "name": "lift",
+    "w": 2.5,
+    "l": 2.5
+   }
+  ]
+ },
+ "expanded": true
+}

@@ -1,0 +1,251 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "spacetope/contract/1/options.schema.json",
+ "title": "spacetope options.json",
+ "description": "Every option of one run, the best first. An option with ok = false must not be shown.",
+ "type": "object",
+ "required": [
+  "contract",
+  "brief",
+  "generator",
+  "seed",
+  "t_gen",
+  "t_realise",
+  "kernel",
+  "options"
+ ],
+ "properties": {
+  "contract": {
+   "const": 1
+  },
+  "brief": {
+   "type": "string"
+  },
+  "generator": {
+   "enum": [
+    "beam",
+    "cpsat",
+    "treemap",
+    "dual"
+   ]
+  },
+  "seed": {
+   "type": "integer"
+  },
+  "t_gen": {
+   "type": "number",
+   "minimum": 0
+  },
+  "t_realise": {
+   "type": "number",
+   "minimum": 0
+  },
+  "kernel": {
+   "type": "object",
+   "required": [
+    "backend",
+    "version"
+   ]
+  },
+  "options": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/option"
+   }
+  }
+ },
+ "$defs": {
+  "box": {
+   "type": "object",
+   "required": [
+    "x",
+    "y",
+    "z",
+    "w",
+    "l",
+    "h"
+   ],
+   "description": "integer millimetres; x, y, z is the lower corner",
+   "properties": {
+    "x": {
+     "type": "integer"
+    },
+    "y": {
+     "type": "integer"
+    },
+    "z": {
+     "type": "integer"
+    },
+    "w": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "l": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "h": {
+     "type": "integer",
+     "minimum": 1
+    }
+   }
+  },
+  "option": {
+   "type": "object",
+   "required": [
+    "generator",
+    "seed",
+    "ok",
+    "scores",
+    "analysis",
+    "signature",
+    "placement",
+    "verify",
+    "rank"
+   ],
+   "properties": {
+    "rank": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "generator": {
+     "type": "string"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "scores": {
+     "type": "object",
+     "description": "empty when ok is false",
+     "additionalProperties": {
+      "type": "number"
+     }
+    },
+    "analysis": {
+     "type": "object",
+     "description": "readings that are reported, not ranked"
+    },
+    "signature": {
+     "type": "array",
+     "description": "one [space, side, space, side] per contact",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 4,
+      "maxItems": 4
+     }
+    },
+    "placement": {
+     "type": "object",
+     "minProperties": 1,
+     "additionalProperties": {
+      "$ref": "#/$defs/box"
+     }
+    },
+    "verify": {
+     "type": "object",
+     "required": [
+      "ok",
+      "checks",
+      "failed_contacts"
+     ],
+     "properties": {
+      "ok": {
+       "type": "boolean"
+      },
+      "checks": {
+       "type": "object",
+       "required": [
+        "built",
+        "cell_count",
+        "no_slivers",
+        "contacts",
+        "dictionaries",
+        "constraints",
+        "doors",
+        "affinities"
+       ],
+       "additionalProperties": {
+        "type": "object",
+        "required": [
+         "passed",
+         "detail"
+        ],
+        "properties": {
+         "passed": {
+          "type": "boolean"
+         },
+         "detail": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "failed_contacts": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "contact",
+         "cause"
+        ],
+        "properties": {
+         "contact": {
+          "type": "array"
+         },
+         "cause": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "html": {
+     "type": "string"
+    },
+    "saved": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "required": [
+      "brep",
+      "selectors",
+      "placement",
+      "brief"
+     ]
+    }
+   },
+   "if": {
+    "properties": {
+     "ok": {
+      "const": true
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "scores": {
+      "required": [
+       "adjacency",
+       "deviation",
+       "compactness",
+       "circulation",
+       "stacking",
+       "vertical",
+       "envelope_fit",
+       "daylight",
+       "affinity"
+      ]
+     }
+    }
+   }
+  }
+ }
+}

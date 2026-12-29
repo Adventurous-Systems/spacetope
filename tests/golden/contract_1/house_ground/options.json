@@ -1,0 +1,574 @@
+{
+ "contract": 1,
+ "brief": "house_ground",
+ "generator": "cpsat",
+ "seed": 0,
+ "t_gen": 1.017,
+ "t_realise": 0.587,
+ "kernel": {
+  "backend": "pythonocc",
+  "version": "8.0.1.2"
+ },
+ "options": [
+  {
+   "generator": "cpsat",
+   "seed": 0,
+   "ok": true,
+   "scores": {
+    "adjacency": 1.0,
+    "deviation": 0.0,
+    "compactness": 0.791875,
+    "circulation": 0.136882,
+    "stacking": 0.0,
+    "vertical": 1.0,
+    "envelope_fit": 0.575,
+    "daylight": 1.0,
+    "affinity": 1.0
+   },
+   "analysis": {
+    "walk_nodes": 7,
+    "walk_edges": 9,
+    "connected": true,
+    "busiest": "corridor_0",
+    "busiest_betweenness": 0.7333,
+    "cut_spaces": [
+     "corridor_0"
+    ],
+    "bridge_doors": [
+     [
+      "corridor_0",
+      "study"
+     ],
+     [
+      "corridor_0",
+      "wc"
+     ]
+    ],
+    "diameter": 2,
+    "mean_depth": 1.0,
+    "affinity": {
+     "score": 1.0,
+     "soft": {
+      "met": 4,
+      "total": 4
+     },
+     "hard": {
+      "met": 0,
+      "total": 0
+     },
+     "unmeasured": 0,
+     "items": [
+      {
+       "kind": "exterior",
+       "a": "living",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 5.0,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      },
+      {
+       "kind": "exterior",
+       "a": "dining",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 4.0,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      },
+      {
+       "kind": "exterior",
+       "a": "kitchen",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 3.5,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      },
+      {
+       "kind": "exterior",
+       "a": "study",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 3.0,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      }
+     ]
+    }
+   },
+   "signature": [
+    [
+     "corridor_0",
+     "+x",
+     "living",
+     "-x"
+    ],
+    [
+     "corridor_0",
+     "+x",
+     "study",
+     "-x"
+    ],
+    [
+     "corridor_0",
+     "+x",
+     "wc",
+     "-x"
+    ],
+    [
+     "corridor_0",
+     "-x",
+     "kitchen",
+     "+x"
+    ],
+    [
+     "corridor_0",
+     "-x",
+     "utility",
+     "+x"
+    ],
+    [
+     "corridor_0",
+     "-y",
+     "dining",
+     "+y"
+    ],
+    [
+     "dining",
+     "+x",
+     "living",
+     "-x"
+    ],
+    [
+     "dining",
+     "+y",
+     "kitchen",
+     "-y"
+    ],
+    [
+     "kitchen",
+     "+y",
+     "utility",
+     "-y"
+    ],
+    [
+     "living",
+     "+y",
+     "wc",
+     "-y"
+    ],
+    [
+     "study",
+     "-y",
+     "wc",
+     "+y"
+    ]
+   ],
+   "placement": {
+    "living": {
+     "x": 5000,
+     "y": 0,
+     "z": 0,
+     "w": 4500,
+     "l": 5000,
+     "h": 2800
+    },
+    "dining": {
+     "x": 1000,
+     "y": 0,
+     "z": 0,
+     "w": 4000,
+     "l": 3500,
+     "h": 2800
+    },
+    "kitchen": {
+     "x": 0,
+     "y": 3500,
+     "z": 0,
+     "w": 3500,
+     "l": 3500,
+     "h": 2800
+    },
+    "study": {
+     "x": 5000,
+     "y": 7000,
+     "z": 0,
+     "w": 3000,
+     "l": 3000,
+     "h": 2800
+    },
+    "utility": {
+     "x": 1500,
+     "y": 7000,
+     "z": 0,
+     "w": 2000,
+     "l": 2500,
+     "h": 2800
+    },
+    "wc": {
+     "x": 5000,
+     "y": 5000,
+     "z": 0,
+     "w": 1500,
+     "l": 2000,
+     "h": 2800
+    },
+    "corridor_0": {
+     "x": 3500,
+     "y": 3500,
+     "z": 0,
+     "w": 1500,
+     "l": 6000,
+     "h": 2800
+    }
+   },
+   "verify": {
+    "ok": true,
+    "checks": {
+     "built": {
+      "passed": true,
+      "detail": "CellComplex in 0.34s"
+     },
+     "cell_count": {
+      "passed": true,
+      "detail": "7 cells for 7 spaces"
+     },
+     "no_slivers": {
+      "passed": true,
+      "detail": "volumes match"
+     },
+     "contacts": {
+      "passed": true,
+      "detail": "11 intended, 11 realised, 0 failed"
+     },
+     "dictionaries": {
+      "passed": true,
+      "detail": "all cells tagged"
+     },
+     "constraints": {
+      "passed": true,
+      "detail": "ok"
+     },
+     "doors": {
+      "passed": true,
+      "detail": "9 doors"
+     },
+     "affinities": {
+      "passed": true,
+      "detail": "ok"
+     }
+    },
+    "failed_contacts": []
+   },
+   "rank": 0,
+   "saved": {
+    "brep": "tests/golden/contract_1/house_ground/option_00.brep",
+    "selectors": "tests/golden/contract_1/house_ground/option_00.selectors.json",
+    "placement": "tests/golden/contract_1/house_ground/option_00.placement.json",
+    "brief": "tests/golden/contract_1/house_ground/option_00.brief.json",
+    "doors": "tests/golden/contract_1/house_ground/option_00.doors.json"
+   }
+  },
+  {
+   "generator": "cpsat",
+   "seed": 0,
+   "ok": true,
+   "scores": {
+    "adjacency": 1.0,
+    "deviation": 0.0,
+    "compactness": 0.791875,
+    "circulation": 0.136882,
+    "stacking": 0.0,
+    "vertical": 1.0,
+    "envelope_fit": 0.575,
+    "daylight": 1.0,
+    "affinity": 1.0
+   },
+   "analysis": {
+    "walk_nodes": 7,
+    "walk_edges": 9,
+    "connected": true,
+    "busiest": "corridor_0",
+    "busiest_betweenness": 0.7333,
+    "cut_spaces": [
+     "corridor_0"
+    ],
+    "bridge_doors": [
+     [
+      "corridor_0",
+      "study"
+     ],
+     [
+      "corridor_0",
+      "wc"
+     ]
+    ],
+    "diameter": 2,
+    "mean_depth": 1.0,
+    "affinity": {
+     "score": 1.0,
+     "soft": {
+      "met": 4,
+      "total": 4
+     },
+     "hard": {
+      "met": 0,
+      "total": 0
+     },
+     "unmeasured": 0,
+     "items": [
+      {
+       "kind": "exterior",
+       "a": "living",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 5.0,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      },
+      {
+       "kind": "exterior",
+       "a": "dining",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 4.0,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      },
+      {
+       "kind": "exterior",
+       "a": "kitchen",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 3.5,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      },
+      {
+       "kind": "exterior",
+       "a": "study",
+       "others": [],
+       "strength": "should",
+       "weight": 1,
+       "met": true,
+       "value": 3.0,
+       "target": 1.0,
+       "unit": "m",
+       "by": null,
+       "source": "wishes.exterior",
+       "commitment": "pursued"
+      }
+     ]
+    }
+   },
+   "signature": [
+    [
+     "corridor_0",
+     "+x",
+     "living",
+     "-x"
+    ],
+    [
+     "corridor_0",
+     "+x",
+     "study",
+     "-x"
+    ],
+    [
+     "corridor_0",
+     "+x",
+     "wc",
+     "-x"
+    ],
+    [
+     "corridor_0",
+     "+y",
+     "dining",
+     "-y"
+    ],
+    [
+     "corridor_0",
+     "-x",
+     "kitchen",
+     "+x"
+    ],
+    [
+     "corridor_0",
+     "-x",
+     "utility",
+     "+x"
+    ],
+    [
+     "dining",
+     "+x",
+     "living",
+     "-x"
+    ],
+    [
+     "dining",
+     "-y",
+     "kitchen",
+     "+y"
+    ],
+    [
+     "kitchen",
+     "-y",
+     "utility",
+     "+y"
+    ],
+    [
+     "living",
+     "-y",
+     "wc",
+     "+y"
+    ],
+    [
+     "study",
+     "+y",
+     "wc",
+     "-y"
+    ]
+   ],
+   "placement": {
+    "living": {
+     "x": 5000,
+     "y": 5000,
+     "z": 0,
+     "w": 4500,
+     "l": 5000,
+     "h": 2800
+    },
+    "dining": {
+     "x": 1000,
+     "y": 6500,
+     "z": 0,
+     "w": 4000,
+     "l": 3500,
+     "h": 2800
+    },
+    "kitchen": {
+     "x": 0,
+     "y": 3000,
+     "z": 0,
+     "w": 3500,
+     "l": 3500,
+     "h": 2800
+    },
+    "study": {
+     "x": 5000,
+     "y": 0,
+     "z": 0,
+     "w": 3000,
+     "l": 3000,
+     "h": 2800
+    },
+    "utility": {
+     "x": 1500,
+     "y": 500,
+     "z": 0,
+     "w": 2000,
+     "l": 2500,
+     "h": 2800
+    },
+    "wc": {
+     "x": 5000,
+     "y": 3000,
+     "z": 0,
+     "w": 1500,
+     "l": 2000,
+     "h": 2800
+    },
+    "corridor_0": {
+     "x": 3500,
+     "y": 500,
+     "z": 0,
+     "w": 1500,
+     "l": 6000,
+     "h": 2800
+    }
+   },
+   "verify": {
+    "ok": true,
+    "checks": {
+     "built": {
+      "passed": true,
+      "detail": "CellComplex in 0.03s"
+     },
+     "cell_count": {
+      "passed": true,
+      "detail": "7 cells for 7 spaces"
+     },
+     "no_slivers": {
+      "passed": true,
+      "detail": "volumes match"
+     },
+     "contacts": {
+      "passed": true,
+      "detail": "11 intended, 11 realised, 0 failed"
+     },
+     "dictionaries": {
+      "passed": true,
+      "detail": "all cells tagged"
+     },
+     "constraints": {
+      "passed": true,
+      "detail": "ok"
+     },
+     "doors": {
+      "passed": true,
+      "detail": "9 doors"
+     },
+     "affinities": {
+      "passed": true,
+      "detail": "ok"
+     }
+    },
+    "failed_contacts": []
+   },
+   "rank": 1,
+   "saved": {
+    "brep": "tests/golden/contract_1/house_ground/option_01.brep",
+    "selectors": "tests/golden/contract_1/house_ground/option_01.selectors.json",
+    "placement": "tests/golden/contract_1/house_ground/option_01.placement.json",
+    "brief": "tests/golden/contract_1/house_ground/option_01.brief.json",
+    "doors": "tests/golden/contract_1/house_ground/option_01.doors.json"
+   }
+  }
+ ]
+}

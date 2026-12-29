@@ -40,6 +40,9 @@ class CpsatParams:
     # time units instead of wall-clock seconds; the wall clock is kept only as a guard, at 10 times. Off by
     # default, so existing results do not change. Repeat runs then agree on an idle machine but NOT under load
     # (OR-Tools 9.15 returns different tied optima; measured 2026-12-04): a corpus stores the layouts instead.
+    # With `workers=1` it is repeatable, under load too (M18a, measured 2026-12-29). The interleaved search was the
+    # source, not the one worker, so it is off then, and so is the wall-clock guard. The LP is off as well: without
+    # the interleaved portfolio the plain search proves optimality with it off and stalls with it on.
     deterministic: bool = False
     w_dev: int = 1                  # per (fractional deviation * 1e6)
     w_perim: int = 20               # per mm of W + L
@@ -620,7 +623,10 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         solver = cp_model.CpSolver()
         solver.parameters.num_workers = p.workers
         solver.parameters.random_seed = seed + i
-        if p.deterministic:
+        if p.deterministic and p.workers == 1:
+            solver.parameters.linearization_level = 0
+            solver.parameters.max_deterministic_time = seconds
+        elif p.deterministic:
             solver.parameters.interleave_search = True
             solver.parameters.max_deterministic_time = seconds
             solver.parameters.max_time_in_seconds = 10 * seconds
@@ -660,8 +666,9 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
     return CpsatResult(final, placements, time.perf_counter() - t_start, statuses)
 
 
-def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0) -> list[dict[str, Box]]:
-    """CP-SAT warm-started with the best beam placement (survey: CDCL/heuristic -> CP-SAT warm start)."""
+def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0, info: dict | None = None) -> list[dict[str, Box]]:
+    """CP-SAT warm-started with the best beam placement (survey: CDCL/heuristic -> CP-SAT warm start).
+    `info`, when a dict, receives the solver's `status`: OK, INFEASIBLE (proven) or UNKNOWN (out of time) (M18a)."""
     params = dict(params or {})
     warm = params.pop("warm_start", True)
     hint = None
@@ -675,4 +682,7 @@ def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0) -> 
         hint = seeds[0] if seeds else None
         if not cp.deterministic:  # the warm start's wall time counts against a wall-clock budget only
             cp.time_limit = max(p_min := cp.per_solve_min, cp.time_limit - (time.perf_counter() - t0) - 1.0)  # warm start counts
-    return solve_cpsat(brief, cp, seed, hint=hint).placements
+    res = solve_cpsat(brief, cp, seed, hint=hint)
+    if info is not None:
+        info["status"] = res.status
+    return res.placements

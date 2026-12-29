@@ -1,0 +1,480 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "spacetope/contract/1/brief.schema.json",
+ "title": "spacetope brief",
+ "description": "The architect's input, as YAML or JSON, and the expanded brief saved beside each option. Lengths in metres.",
+ "type": "object",
+ "required": [
+  "name",
+  "spaces"
+ ],
+ "properties": {
+  "name": {
+   "type": "string"
+  },
+  "spaces": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/space"
+   }
+  },
+  "contacts": {
+   "type": "array",
+   "description": "pairs that must share a wall; {door: true} asks for a door in it",
+   "items": {
+    "type": "array",
+    "minItems": 2,
+    "maxItems": 3,
+    "prefixItems": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "string"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "door": {
+        "type": "boolean"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "envelope": {
+   "type": "object",
+   "required": [
+    "w",
+    "l",
+    "h"
+   ],
+   "properties": {
+    "w": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "l": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "h": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   },
+   "description": "metres, from the origin"
+  },
+  "levels": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "level_height": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "metres"
+  },
+  "circulation": {
+   "type": "object",
+   "properties": {
+    "corridor": {
+     "type": "object",
+     "required": [
+      "w",
+      "l"
+     ],
+     "properties": {
+      "w": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "l": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "tol": {
+       "description": "one fraction for w and l, or a [low, high] fraction per axis",
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "w": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "l": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "h": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          }
+         },
+         "additionalProperties": false
+        }
+       ]
+      },
+      "segments": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 6
+      }
+     }
+    },
+    "stairs": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/shaft"
+     }
+    },
+    "lifts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/shaft"
+     }
+    },
+    "doors": {
+     "type": "object",
+     "properties": {
+      "room": {
+       "$ref": "#/$defs/door"
+      },
+      "stair": {
+       "$ref": "#/$defs/door"
+      },
+      "lift": {
+       "$ref": "#/$defs/door"
+      },
+      "jamb": {
+       "type": "number",
+       "minimum": 0
+      }
+     }
+    }
+   }
+  },
+  "affinities": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/affinity"
+   }
+  },
+  "site": {
+   "type": "object",
+   "properties": {
+    "north": {
+     "type": "number"
+    },
+    "hemisphere": {
+     "enum": [
+      "N",
+      "S"
+     ]
+    },
+    "setback": {
+     "type": "number"
+    },
+    "boundary": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     }
+    }
+   }
+  },
+  "paths": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "void": {
+   "type": "object"
+  },
+  "expanded": {
+   "type": "boolean",
+   "description": "true in the brief saved beside an option: circulation is already written out as spaces"
+  }
+ },
+ "$defs": {
+  "tol": {
+   "description": "one fraction for w and l, or a [low, high] fraction per axis",
+   "anyOf": [
+    {
+     "type": "number"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "w": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "l": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "h": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      }
+     },
+     "additionalProperties": false
+    }
+   ]
+  },
+  "affinity": {
+   "type": "object",
+   "properties": {
+    "strength": {
+     "enum": [
+      "must",
+      "should",
+      "avoid",
+      "never"
+     ]
+    },
+    "weight": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   }
+  },
+  "door": {
+   "type": "object",
+   "properties": {
+    "w": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "h": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    }
+   }
+  },
+  "shaft": {
+   "type": "object",
+   "required": [
+    "name",
+    "w",
+    "l"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "w": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "l": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "tol": {
+     "description": "one fraction for w and l, or a [low, high] fraction per axis",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "w": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "l": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "h": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        }
+       },
+       "additionalProperties": false
+      }
+     ]
+    },
+    "serves": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "first and last level, inclusive"
+    }
+   }
+  },
+  "space": {
+   "type": "object",
+   "required": [
+    "name"
+   ],
+   "anyOf": [
+    {
+     "required": [
+      "w",
+      "l"
+     ]
+    },
+    {
+     "required": [
+      "area"
+     ]
+    }
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "w": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "l": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "h": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "area": {
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "description": "m2, instead of w and l in a field brief"
+    },
+    "program": {
+     "enum": [
+      "room",
+      "corridor",
+      "stair",
+      "elevator",
+      "void"
+     ]
+    },
+    "tol": {
+     "description": "one fraction for w and l, or a [low, high] fraction per axis",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "w": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "l": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "h": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        }
+       },
+       "additionalProperties": false
+      }
+     ]
+    },
+    "wishes": {
+     "type": "object"
+    },
+    "serves": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "first and last level, inclusive"
+    },
+    "tags": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     ]
+    },
+    "affinities": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/affinity"
+     }
+    }
+   }
+  }
+ }
+}

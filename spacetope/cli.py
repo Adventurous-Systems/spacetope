@@ -6,9 +6,17 @@ import contextlib
 import json
 import sys
 
-from .brief import load
-from .placement import load_placement
+import yaml
 
+from .brief import Brief, load
+from .contract import CONTRACT, EXIT_CODES, ContractError
+from .placement import check_complete, load_placement
+
+DEFAULT_K = 8  # options a generator looks for when nobody says (`k` in the beam, cpsat and dual parameters)
+DETERMINISTIC_HELP = ("the same options, coordinate for coordinate, on every run of the same brief, seed and versions on one machine, "
+                      "also while the machine is busy (measured; other processors are not). Only cpsat needs it: it then uses one "
+                      "worker and counts its budget in work, not seconds, which took 0.6 to 2.9 times as long as the default 8 "
+                      "workers on six fixtures and may find fewer options in the budget")
 _stdout = sys.stdout  # the real stdout; while a command runs, library messages go to stderr instead
 
 
@@ -18,16 +26,58 @@ def emit(obj) -> None:
     _stdout.flush()
 
 
+def _invalid(problems) -> ContractError:
+    """The error for a brief that loads but does not validate."""
+    return ContractError("invalid_brief", [p.message for p in problems if p.severity == "error"], [p.to_dict() for p in problems])
+
+
+def _load(path: str, prepared: bool = True) -> Brief:
+    """The brief, expanded and validated unless `prepared` is False. Every way it can fail is an `invalid_brief`."""
+    from .circulation import BriefInvalid, prepare
+    try:
+        brief = load(path)
+        return prepare(brief)[0] if prepared else brief
+    except BriefInvalid as e:
+        raise _invalid(e.problems) from e
+    except OSError as e:
+        raise ContractError("invalid_brief", [f"cannot read the brief {path}: {e.strerror or e}"]) from e
+    except yaml.YAMLError as e:
+        raise ContractError("invalid_brief", [f"the brief is not valid YAML: {' '.join(str(e).split())}"]) from e
+    except KeyError as e:
+        raise ContractError("invalid_brief", [f"the brief misses the key {e}"]) from e
+    except (ValueError, TypeError, AttributeError, IndexError) as e:   # BriefError and JSONDecodeError are ValueErrors
+        raise ContractError("invalid_brief", [f"the brief cannot be read: {e}"]) from e
+
+
+def _placement(path: str, brief: Brief) -> dict:
+    """A placement file that places exactly the brief's spaces."""
+    try:
+        placement = load_placement(path)
+        check_complete(brief, placement)
+    except KeyError as e:
+        raise ContractError("unsupported", [f"cannot use the placement {path}: it misses the key {e}"]) from e
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        raise ContractError("unsupported", [f"cannot use the placement {path}: {e}"]) from e
+    return placement
+
+
+def _params(text: str | None) -> dict | None:
+    if not text:
+        return None
+    try:
+        params = json.loads(text)
+    except ValueError as e:
+        raise ContractError("unsupported", [f"--params is not valid JSON: {e}"]) from e
+    if not isinstance(params, dict):
+        raise ContractError("unsupported", ["--params must be a JSON object"])
+    return params
+
+
 def cmd_realise(args) -> int:
     from .score import score
     from .verify import verify
-    from .circulation import BriefInvalid, prepare
-    try:
-        brief, _ = prepare(load(args.brief))  # the placement names the expanded spaces (review 2026-09-13, #10)
-    except BriefInvalid as e:
-        emit({"invalid_brief": [p.to_dict() for p in e.problems]})
-        return 2
-    placement = load_placement(args.placement)
+    brief = _load(args.brief)  # the placement names the expanded spaces (review 2026-09-13, #10)
+    placement = _placement(args.placement, brief)
     rep = verify(brief, placement)
     out = {"verify": rep.to_dict()}
     if rep.ok and rep.realised is not None:
@@ -48,34 +98,58 @@ def cmd_realise(args) -> int:
 def cmd_affinity(args) -> int:
     """Measure the brief's affinities on a placement; prints the same report the option card shows."""
     from .affinity import measure
-    from .circulation import BriefInvalid, prepare
-    try:
-        brief, _ = prepare(load(args.brief))
-    except BriefInvalid as e:
-        print(json.dumps({"invalid_brief": [p.to_dict() for p in e.problems]}, indent=1))
-        return 2
-    print(json.dumps(measure(brief, load_placement(args.placement)), indent=1))
+    brief = _load(args.brief)
+    emit(measure(brief, _placement(args.placement, brief)))
     return 0
+
+
+def _generate_params(args) -> dict | None:
+    """--params with --options and --deterministic folded in; a value written in --params wins."""
+    params = _params(args.params)
+    extra: dict = {}
+    if args.options and args.generator != "treemap":           # treemap makes one option and has no `k`
+        extra["k"] = max(DEFAULT_K, args.options)              # never a smaller search: N options are the best N of it
+    if args.deterministic and args.generator == "cpsat":       # the others are deterministic as they are
+        extra.update(deterministic=True, workers=1)
+    return {**extra, **(params or {})} if extra else params
+
+
+def _nothing_verified(options: list, info: dict, args) -> ContractError:
+    """Why a run has no option to show: proven impossible, out of time, or searched without finding one."""
+    if options:
+        fails = [f"{name}: {detail}" for name, (ok, detail) in options[0].report.checks.items() if not ok]
+        return ContractError("not_found", [f"{len(options)} layouts were made and none passes every check; the first fails " + "; ".join(fails)])
+    if info.get("status") == "INFEASIBLE":
+        return ContractError("infeasible", [f"cpsat proved that no layout meets this brief with the spaces on the levels it chose (seed {args.seed})"])
+    if info.get("status") == "UNKNOWN":
+        return ContractError("timeout", ["cpsat ran out of its time limit before it found a layout or proved there is none"])
+    return ContractError("not_found", [f"{args.generator} finished without finding a layout"])
 
 
 def cmd_generate(args) -> int:
     """Generate, verify, score and rank options; write a JSON index plus optional HTML/BREP per option."""
+    from functools import partial
     from pathlib import Path
     from .pipeline import generate, rank
     from .solve.registry import GENERATORS
     from .circulation import BriefInvalid
     from .solve.registry import GeneratorUnsupported
     from . import kernel
-    brief = load(args.brief)
-    params = json.loads(args.params) if args.params else None
+    brief = _load(args.brief)
+    params = _generate_params(args)
+    info: dict = {}
+    gen = GENERATORS[args.generator]
+    if args.generator == "cpsat":
+        gen = partial(gen, info=info)
     try:
-        options, t_gen, t_real = generate(GENERATORS[args.generator], brief, args.seed, params, args.generator)
-    except (GeneratorUnsupported, BriefInvalid) as e:
-        emit({"error": str(e)})
-        return 2
-    ranked = rank(options)
+        options, t_gen, t_real = generate(gen, brief, args.seed, params, args.generator)
+    except BriefInvalid as e:
+        raise _invalid(e.problems) from e
+    except GeneratorUnsupported as e:
+        raise ContractError("unsupported", [str(e)]) from e
+    ranked = rank(options)[:args.options]
     out_dir = Path(args.out) if args.out else None
-    index = {"brief": brief.name, "generator": args.generator, "seed": args.seed, "t_gen": round(t_gen, 3),
+    index = {"contract": CONTRACT, "brief": brief.name, "generator": args.generator, "seed": args.seed, "t_gen": round(t_gen, 3),
              "t_realise": round(t_real, 3), "kernel": kernel.active(), "options": []}
     for i, o in enumerate(ranked):
         entry = o.to_dict()
@@ -97,18 +171,27 @@ def cmd_generate(args) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "options.json").write_text(text)
     summary = [{k: e[k] for k in ("rank", "ok", "scores")} for e in index["options"]]
-    emit({"brief": brief.name, "generator": args.generator, "seed": args.seed, "t_gen": index["t_gen"],
-          "t_realise": index["t_realise"], "options": summary, "out": str(out_dir) if out_dir else None})
-    return 0 if any(o.ok for o in options) else 1
+    result = {"contract": CONTRACT, "brief": brief.name, "generator": args.generator, "seed": args.seed, "t_gen": index["t_gen"],
+              "t_realise": index["t_realise"], "options": summary, "out": str(out_dir) if out_dir else None}
+    if any(o.ok for o in options):
+        emit(result)
+        return 0
+    err = _nothing_verified(ranked, info, args)
+    emit({**result, "error": err.to_dict()})
+    return err.exit_code
 
 
 def cmd_floors(args) -> int:
     """How many floors does this brief need? Bounds, then verified options per candidate count (M8)."""
+    from .circulation import BriefInvalid
     from .floors import search
     from .pipeline import rank
     from .solve.registry import GENERATORS
-    brief = load(args.brief)
-    b, results = search(brief, GENERATORS[args.generator], seed=args.seed, keep=args.keep, most=args.most)
+    brief = _load(args.brief, prepared=False)     # each candidate count is expanded and validated on its own
+    try:
+        b, results = search(brief, GENERATORS[args.generator], seed=args.seed, keep=args.keep, most=args.most)
+    except BriefInvalid as e:
+        raise _invalid(e.problems) from e
     out = {"brief": brief.name, "level_height": b.level_height, "footprint": b.footprint,
            "areas": {"rooms": round(b.areas.rooms, 1), "corridor": round(b.areas.corridor, 1), "shafts": round(b.areas.shafts, 1)},
            "bounds": {"min": b.min_levels, "max": b.max_levels, "feasible": b.feasible, "reason": b.reason},
@@ -120,33 +203,37 @@ def cmd_floors(args) -> int:
             "t_gen": round(r.t_gen, 2), "t_build": round(r.t_build, 2),
             "best_scores": best[0].scores if best else None,
         })
-    emit(out)
-    return 0 if b.feasible and any(c["verified"] for c in out["candidates"]) else 1
+    if b.feasible and any(c["verified"] for c in out["candidates"]):
+        emit(out)
+        return 0
+    err = (ContractError("infeasible", [b.reason or "no number of floors fits this brief"]) if not b.feasible else
+           ContractError("not_found", [r.reason for r in results if r.reason] or ["no floor count was tried"]))
+    emit({**out, "error": err.to_dict()})
+    return err.exit_code
 
 
 def cmd_export(args) -> int:
     """OBJ and/or JSON of a realised complex, from a saved option stem or from a brief + placement."""
     from .io.mesh import write_json, write_obj
+    if not (args.obj or args.json):
+        raise ContractError("unsupported", ["give --obj and/or --json"])
     if args.stem:
         from .io.brep import load as load_realised
         r = load_realised(args.stem)
     else:
         if not (args.brief and args.placement):
-            emit({"error": "give --stem, or --brief and --placement"}); return 2
-        from .circulation import BriefInvalid, prepare
+            raise ContractError("unsupported", ["give --stem, or --brief and --placement"])
+        brief = _load(args.brief)
+        from .realise import RealiseError, realise
         try:
-            brief, _ = prepare(load(args.brief))
-        except BriefInvalid as e:
-            emit({"invalid_brief": [p.to_dict() for p in e.problems]}); return 2
-        from .realise import realise
-        r = realise(brief, load_placement(args.placement))
+            r = realise(brief, _placement(args.placement, brief))
+        except RealiseError as e:
+            raise ContractError("unsupported", [f"the placement cannot be built: {e}"]) from e
     out = {}
     if args.obj:
         out["obj"] = str(write_obj(r, args.obj))
     if args.json:
         out["json"] = str(write_json(r, args.json))
-    if not out:
-        emit({"error": "give --obj and/or --json"}); return 2
     emit({"brief": r.brief.name, "cells": r.n_cells, "doors": len(r.doors), **out})
     return 0
 
@@ -180,7 +267,7 @@ def cmd_programme(args) -> int:
         from .learn.dataset import rows_from_programme, write_rows
         from .solve.registry import GENERATORS
         rows = write_rows(rows_from_programme(args.name, seeds, GENERATORS[args.generator], args.generator,
-                                              json.loads(args.params) if args.params else None, args.per_brief),
+                                              _params(args.params), args.per_brief),
                           args.dataset)
     else:
         for seed in seeds:
@@ -213,7 +300,7 @@ def cmd_field(args) -> int:
     from pathlib import Path
     from . import field
     from .tessellate import KINDS
-    brief = load(args.brief)
+    brief = _load(args.brief, prepared=False)
     kinds = tuple(args.kind.split(",")) if args.kind != "all" else KINDS
     try:
         if args.options:
@@ -236,9 +323,8 @@ def cmd_field(args) -> int:
                 from .viz.plan import write_svg
                 out["svg"] = str(write_svg(solves, args.svg))
     except field.FieldInvalid as e:
-        print(json.dumps({"invalid_brief": [p.to_dict() for p in e.problems]}, indent=1))
-        return 2
-    print(json.dumps(out, indent=1))
+        raise _invalid(e.problems) from e
+    emit(out)
     return 0
 
 
@@ -246,7 +332,7 @@ def cmd_volume(args) -> int:
     """M29: float a schedule as bodies on springs in a void of stacked blocks, and cut storey cells from them."""
     from . import field, volume
     from .tessellate import KINDS
-    brief = load(args.brief)
+    brief = _load(args.brief, prepared=False)
     kinds = tuple(args.kind.split(",")) if args.kind != "all" else KINDS
     scales = json.loads(args.scales) if args.scales else None
     if not brief.void:      # a box brief: its envelope becomes the void and its corridor a path
@@ -267,14 +353,24 @@ def cmd_volume(args) -> int:
             cc, cells = volume.realise_free(sketch)
             out["free"] = {k: v for k, v in sketch.items() if k != "pieces"} | {"pieces": len(sketch["pieces"]), "cells_built": len(cells)}
     except field.FieldInvalid as e:
-        print(json.dumps({"invalid_brief": [p.to_dict() for p in e.problems]}, indent=1))
-        return 2
-    print(json.dumps(out, indent=1))
+        raise _invalid(e.problems) from e
+    emit(out)
     return 0
 
 
+def _positive(text: str) -> int:
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="spacetope")
+    from . import __version__
+    ap = argparse.ArgumentParser(prog="spacetope", epilog="exit codes: 0 done; 1 the placement does not verify, or a crash; "
+                                 "2 a command line that cannot be read; " + "; ".join(f"{c} {k}" for k, c in EXIT_CODES.items()))
+    ap.add_argument("--version", action="version", version=json.dumps({"spacetope": __version__, "contract": CONTRACT}),
+                    help="print the package version and the contract version as JSON")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("realise", help="build, verify, score a placement")
     r.add_argument("brief"); r.add_argument("placement")
@@ -288,6 +384,8 @@ def main(argv=None) -> int:
     g.add_argument("--generator", default="beam", choices=["beam", "cpsat", "treemap", "dual"])
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--params", help="JSON dict of generator params, e.g. '{\"k\": 4}'")
+    g.add_argument("--options", type=_positive, metavar="N", help="return at most N options, the best first (default: all the generator makes)")
+    g.add_argument("--deterministic", action="store_true", help=DETERMINISTIC_HELP)
     g.add_argument("--out", help="directory for options.json and per-option files")
     g.add_argument("--html", action="store_true", help="write a Plotly HTML per option (needs --out)")
     g.add_argument("--save", action="store_true", help="write BREP + selectors + graph JSON per option (needs --out)")
@@ -339,8 +437,12 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     global _stdout
     _stdout = sys.stdout
-    with contextlib.redirect_stdout(sys.stderr):
-        return args.fn(args)
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            return args.fn(args)
+    except ContractError as e:
+        emit({"error": e.to_dict()})
+        return e.exit_code
 
 
 if __name__ == "__main__":
