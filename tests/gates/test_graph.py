@@ -214,3 +214,34 @@ def test_topology_classes_are_unchanged(name):
     assert all(G.edges[a, b] == d for a, b, d in g.edges())
 
 
+# --- line 4: scores and analyses -----------------------------------------------------------------------------------
+@BRIEFS
+def test_plan_readings_are_unchanged(name):
+    brief, pls = case(name)
+    for i, pl in enumerate(pls):
+        assert_same(read_plan(brief, pl), REFERENCE[name]["plans"][i], f"{name}/{i}")
+
+
+@BRIEFS
+def test_analysis_equals_the_networkx_version(name):
+    brief, pls = case(name)
+    for pl in pls:
+        doors = plan_doors(brief, pl)[0] if brief.circulation else []
+        for some in (doors, doors[::2]):
+            r = SimpleNamespace(brief=brief, placement=pl, doors=some)
+            assert_same(analysis(r), nx_analysis(brief, pl, some), name)
+            g = door_graph(brief, some, pl) if brief.circulation else access_graph(brief, pl)
+            assert vertical(brief, pl, some) == max(map(len, nx.connected_components(g))) / len(g)
+
+
+@BRIEFS
+def test_built_options_are_unchanged(name):
+    """The nine scores, the analysis and the graph payload, read from the built complex."""
+    brief, pls = case(name)
+    for i, want in enumerate(REFERENCE[name]["built"]):
+        assert want["ok"]
+        assert_same(read_built(brief, pls[i]), want, f"{name}/{i}")
+
+
+def test_every_fixture_is_covered():
+    assert list(REFERENCE) == [key(p) for p in paths()]
