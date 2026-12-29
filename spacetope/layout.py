@@ -308,7 +308,7 @@ class Table:
 
     def _door_graph(self, brief: Brief) -> nx.Graph:
         """The pairs `doors.plan_doors` joins and the openings `doors.door_graph` adds, read from walls alone."""
-        from .doors import corridor_opening_mm
+        from .doors import corridor_opening_mm, door_kind_for, door_rule
         H = level_height_mm(brief)
         spec = door_spec(brief)
         jamb = to_mm(spec["jamb"])
@@ -327,6 +327,12 @@ class Table:
             if wall(a, b, k) >= to_mm(spec[kind]["w"]) + 2 * jamb and wall(a, b, k) > 0:
                 g.add_edge(a, b, kind=kind, level=k)
 
+        if brief.access == "graph":     # one door per front, whichever spaces it names (M30)
+            for f in door_rule(brief).fronts:
+                a, b = f.space, f.targets[0]
+                if a in L and b in L:
+                    door(a, b, door_kind_for(brief, a, b), L[b if brief.space(a).is_shaft else a].z0 // H)
+            return g
         corridors_on: dict[int, list[str]] = {}
         for c in brief.spaces:
             if c.program == "corridor" and c.name in L:

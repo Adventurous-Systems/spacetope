@@ -98,6 +98,16 @@ def test_access_passes_only_through_passable_spaces():
         assert [p.message for p in access_problems(b, pl, doors)] == found
 
 
+@pytest.mark.parametrize("name", ("cottage", "house_stair"))
+def test_cells_and_boxes_read_the_same_doors(name):
+    from spacetope.doors import door_graph
+    from spacetope.layout import Table, from_placement
+    b = prepare(load(GROWTH / f"{name}.yaml"))[0]
+    for pl in GENERATORS["beam"](b, None, 0):
+        boxes_ = door_graph(b, plan_doors(b, pl)[0], pl)
+        assert {frozenset(e) for e in Table(from_placement(pl)).walk(b).edges} == {frozenset(e) for e in boxes_.edges}
+
+
 # --- entries ----------------------------------------------------------------------------------------------------------
 def test_outside_wall():
     pl = boxes(hall=(0, 0))
