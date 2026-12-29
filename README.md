@@ -139,7 +139,7 @@ OBJ + JSON, Plotly HTML, and topologicpy's TPY archive, which keeps the cell dat
 - **macOS on Apple Silicon.** This is the tested platform.
 - **A conda-forge package manager** (micromamba, mamba, Miniforge or pixi). The geometry kernel, PythonOCC, is
   distributed on conda-forge and not on PyPI.
-- **Python 3.11** (`>=3.11,<3.12`); 3.11.18 from conda-forge is tested.
+- **Python 3.12** (`>=3.12,<3.13`); 3.12.16 from conda-forge is tested.
 - **Node.js 18 or newer**, only for the browser canvas and its tests.
 - About 1.2 GB of disk for the Python environment.
 
@@ -149,8 +149,8 @@ OBJ + JSON, Plotly HTML, and topologicpy's TPY archive, which keeps the cell dat
 git clone https://github.com/Adventurous-Systems/spacetope.git
 cd spacetope
 
-# Python 3.11 and the PythonOCC kernel from conda-forge, into ./.venv-occ
-micromamba create -p ./.venv-occ --override-channels -c conda-forge python=3.11 "pythonocc-core=8.0.1*" pip
+# Python 3.12 and the PythonOCC kernel from conda-forge, into ./.venv-occ
+micromamba create -p ./.venv-occ --override-channels -c conda-forge python=3.12 "pythonocc-core=8.0.1*" pip
 micromamba activate ./.venv-occ
 
 python -m pip install -e ".[dev]"      # engine + web server + test tools

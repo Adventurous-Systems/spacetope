@@ -217,7 +217,7 @@ python bench.py --out bench/scoreboard.csv # the scoreboard
 Run the slow gates **one marker at a time**. A batched run of all of them was killed for low memory on this
 machine on 2026-09-20.
 
-**Stack**: Python 3.11 from conda-forge in `.venv-occ`, `topologicpy==0.9.97` (LGPL-3.0-or-later) on
+**Stack**: Python 3.12 from conda-forge in `.venv-occ`, `topologicpy==0.9.97` (LGPL-3.0-or-later) on
 `pythonocc-core` 8.0.1, ortools, networkx, shapely; `z3-solver` as a development dependency. The old `.venv`
 (0.9.71 with `topologic_core`) is the rollback, recorded in `docs/experiments/2026-12-28_pip_freeze_before_plan0.txt`.
 

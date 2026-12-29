@@ -111,8 +111,13 @@ and eight other algorithms agree on 60 random graphs, on both versions. `TGraph`
 
 **Left open.**
 
-- The M19 test and the M30 threshold (both older than this plan).
+- The M30 threshold (older than this plan). The M19 test was repaired on 2026-12-29: it now compares the measure without the `commitment` marks.
 - torch from conda-forge, when the learning track resumes.
-- Python 3.12, which the topologicpy README recommends: a separate step.
 - A licence review of the whole conda environment before any redistribution (it carries, for example, `readline` under GPL-3.0-only).
 - The browser tests (`e2e`) were not rerun.
+
+**Python 3.12 (2026-12-29, branch `python-312`).** `.venv-occ` rebuilt on conda-forge Python 3.12.16 with the same
+kernel and topologicpy; pip resolved networkx 3.7, numpy 2.5.5 and scipy 1.18.1. `requires-python` is now `>=3.12,<3.13`.
+The same 46 modules, one process each: 44 pass, 578 tests. The only differences from the 3.11 run are M19 (repaired, 27 of 27)
+and the M30 count (37 of 48, still under its line). M6 is not collected, as before. No source change was needed.
+The 3.11 environment is kept beside it as `.venv-occ311`.
