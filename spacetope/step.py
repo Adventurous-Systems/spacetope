@@ -2,7 +2,7 @@
 
 `StepEnv(brief, params, seed)` lays out a brief the way the beam does, but instead of keeping the best states it
 waits for someone else (a person, a policy, a transformer) to choose each move from the legal set. It uses the
-beam's own pieces: the space order (`order_spaces`, `pair_adjacent`, affinity runs), tight-corridor lengths, the
+beam's own pieces: the space order (`placing_order`), starting lengths of corridors and hubs, the
 envelope, cores-first stacking across levels with the beam's per-level seeds, and `moves_named` for the legal set.
 A derivation from `beam_search(..., derivations=)` replayed move by move gives the beam's placement exactly.
 
@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from .brief import Brief, Space
 from .levels import assign_levels, core_stacks, envelope_mm, level_height_mm, shafts
 from .solve.beam import (OFFSET_STEP_MM, AffinityTerms, BeamParams, Move, State, box_list, effective_params, extend_state, moves_named, normalise,
-                         order_spaces, pair_adjacent, planes, redim_all, seed_moves, state_from_placed, tight_corridors)
+                         placing_order, planes, redim_all, seed_moves, start_lengths, state_from_placed)
 from .solve.grid import OPPOSITE, Box, bounds, contact_area
 from .spacegraph import SIDES, Contact
 
@@ -41,8 +41,9 @@ class Obs:
 
 
 class StepEnv:
-    def __init__(self, brief: Brief, params: BeamParams | None = None, seed: int = 0) -> None:
+    def __init__(self, brief: Brief, params: BeamParams | None = None, seed: int = 0, grow: str | None = None) -> None:
         self.brief = brief
+        self.grow = grow or brief.grow or "corridor"   # M30: an option of `order_variants` may have grown another way
         self.seed = seed
         self.params = effective_params(brief, params or BeamParams())
         self._raw = params or BeamParams()
@@ -96,16 +97,11 @@ class StepEnv:
             context, ref_planes = list(partial.values()), planes(lower)
             level_seed, z0 = self.seed + 100 * k, k * H
         rng = random.Random(level_seed)
-        order = order_spaces(b, rng, spaces)
         aff = AffinityTerms.of(b, p, below)
-        if p.pair_order:
-            from .solve.beam import _must_pairs
-            order = pair_adjacent(b, order, _must_pairs(aff))
-        if aff is not None and p.affinity_order:
-            order = aff.group_run(order)
+        order = placing_order(b, rng, spaces, p, self.grow, aff, fixed)
         self.aff, self.fixed, self.z0, self.context, self.ref_planes = aff, fixed, z0, context, ref_planes
         self.order = order
-        self.tight = tight_corridors(b, order, self.envelope, p)
+        self.tight = start_lengths(b, order, self.envelope, p, self.grow)
         if fixed:
             self.state: State | None = state_from_placed(b, dict(fixed), p, ref_planes, aff)
         elif order:
@@ -137,7 +133,7 @@ class StepEnv:
     def move_context(self) -> dict:
         """The keyword arguments `beam.moves` is called with at this step."""
         return {"height": self.H, "envelope": self.envelope, "context": self.context, "level_z": self.z0,
-                "tight": self.tight, "aff": self.aff}
+                "tight": self.tight, "aff": self.aff, "grow": self.grow}
 
     def legal(self, at: dict | None = None) -> list[tuple[Move, dict[str, Box]]]:
         """The legal moves, each with the placement it leads to, in the beam's order. With `at` ({(host, side):
@@ -274,7 +270,8 @@ class _Budget(Exception):
 
 
 def derive(brief: Brief, placement: dict[str, Box], params: BeamParams | None = None, seed: int = 0,
-           budget: int = 5000, max_departures: int = 3, offsets: bool = True) -> dict | None:
+           budget: int = 5000, max_departures: int = 3, offsets: bool = True,
+           grow: str | None = None) -> dict | None:
     """An order of spaces and legal `StepEnv` moves whose placement has exactly the contacts of `placement`
     (the same assembly signature), or None. Positions and sizes may differ: the moves place spaces at their
     nominal sizes, as the beam does, and sizes are a later step (re-dimensioning).
@@ -289,13 +286,13 @@ def derive(brief: Brief, placement: dict[str, Box], params: BeamParams | None = 
     is one no named kind gives (a solver's layout), `offset` moves at whole steps of OFFSET_STEP_MM are ranked
     with the named ones (`offsets=False` turns them off). `budget` caps the legal-set computations. Returns a
     derivation shaped like `beam.derivation_entry`, with `pass_` and `order` as found and `generator` left to the
-    caller."""
+    caller. `grow`: the way the placement was grown, when it is not the brief's own (an option of `order_variants`)."""
     target = contacts(placement)
     by_space: dict[str, set] = {}
     for c in target:
         by_space.setdefault(c[0], set()).add(c)
         by_space.setdefault(c[2], set()).add(c)
-    env = StepEnv(brief, params, seed)
+    env = StepEnv(brief, params, seed, grow)
     env.reset()
     if env.multi:
         H = env.H
@@ -430,14 +427,14 @@ def derive(brief: Brief, placement: dict[str, Box], params: BeamParams | None = 
         levels.append({"level": k, "seed": seed + 100 * k if k else seed, "order": [m.space for m in moves],
                        "fixed": {n: box_list(b) for n, b in fixed_at.get(k, {}).items()}, "moves": moves})
     before = env.placement_before_redim()
-    return {"brief": brief.name, "seed": seed, "derive_calls": calls[0], "levels": levels,
+    return {"brief": brief.name, "seed": seed, "derive_calls": calls[0], "grow": env.grow, "levels": levels,
             "placement": {n: box_list(b) for n, b in before.items()},
             "signature": [list(c) for c in sorted(contacts(before))]}
 
 
 def replay(brief: Brief, derivation: dict, params: BeamParams | None = None) -> StepEnv:
     """Step a derivation (the beam's or `derive`'s) through `StepEnv`, following its order; the env when done."""
-    env = StepEnv(brief, params, derivation["seed"])
+    env = StepEnv(brief, params, derivation["seed"], derivation.get("grow"))
     env.reset()
     for lv in derivation["levels"]:
         for m in lv["moves"]:

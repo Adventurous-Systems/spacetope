@@ -1,6 +1,6 @@
 """Generator registry: name -> callable(brief, params, seed) -> list[placement]."""
-from .beam import BeamParams, beam_search
-from .multilevel import beam_multilevel
+from .beam import BeamParams
+from .multilevel import beam_grown
 from .treemap import treemap
 from .cpsat import cpsat_generator
 from .dual import NotPlanar, WillNotTile, dual_generator
@@ -11,10 +11,7 @@ def _beam(brief, params, seed, derivations=None):
     reason = unsupported_reason("beam", brief)
     if reason:
         raise GeneratorUnsupported(reason)
-    p = BeamParams(**(params or {}))
-    if (brief.levels or 1) > 1 or brief.envelope:
-        return beam_multilevel(brief, p, seed, derivations=derivations)
-    return beam_search(brief, p, seed, derivations=derivations)
+    return beam_grown(brief, BeamParams(**(params or {})), seed, derivations=derivations)
 
 
 class GeneratorUnsupported(ValueError):
@@ -25,7 +22,7 @@ class GeneratorUnsupported(ValueError):
 CAPABILITIES = {
     "treemap": {"multi_level": False},
     "beam": {"multi_level": True},
-    "cpsat": {"multi_level": True},
+    "cpsat": {"multi_level": True, "access_graph": False},   # its access rule is still "every room touches a corridor" (M31 E)
     "dual": {"multi_level": False},
 }
 
@@ -36,7 +33,17 @@ def unsupported_reason(name: str, brief) -> str | None:
         return f"{name} is single-level only"
     if caps and name != "cpsat" and any(s.is_tall and s.serves[1] > s.serves[0] for s in brief.spaces):
         return f"{name} cannot place a room that spans several levels; use cpsat"
+    if caps and brief.access == "graph" and not caps.get("access_graph", True):
+        return f"{name} still asks every room to touch a corridor, so it cannot lay out a brief with access: graph; use beam"
     return None
+
+
+def _cpsat(brief, params=None, seed=0, info=None):
+    """`info`, when a dict, receives the solver's status (M18a)."""
+    reason = unsupported_reason("cpsat", brief)
+    if reason:
+        raise GeneratorUnsupported(reason)
+    return cpsat_generator(brief, params, seed, info)
 
 
 def _treemap(brief, params, seed):
@@ -56,4 +63,4 @@ def _dual(brief, params, seed):
         raise GeneratorUnsupported(f"dual: {e}") from e
 
 
-GENERATORS = {"treemap": _treemap, "beam": _beam, "cpsat": cpsat_generator, "dual": _dual}
+GENERATORS = {"treemap": _treemap, "beam": _beam, "cpsat": _cpsat, "dual": _dual}

@@ -35,6 +35,11 @@ and tags. `--obj` still writes the merged complex, where a shared wall is one fa
 | brief, a space | `serves: [first, last]` | The levels the space stands on, for any program but `corridor`. It becomes one cell, its height follows from the levels, and its door is on the first one. Only `cpsat` places a space over more than one level. |
 | brief, a space | `covered: false` | An open court or terrace, which does not count as covered ground. |
 | brief, `site` | `coverage_max` | The ground in m² that the covered spaces of all levels together may lie over. |
+| brief, `circulation` | `access: graph`, `entry` | Doors follow the contacts, and people come in where `entry` says. Only the beam takes such a brief. |
+| brief, a contact | `{door: false}` | With `access: graph`, a shared wall without a door. |
+| brief, a space | `through` | With `access: graph`, people may pass through this space to reach another. |
+| brief | `grow`, `order_variants` | How the beam grows a plan, and how many ways it tries. |
+| options, an option | `access`, `grow`, `order` | The access rule; for the beam also how the option was grown and the order of its spaces, one list per level. |
 | options, `scores` | `coverage_m2` | The exact figure, only when the brief has a limit. It does not take part in the ranking. |
 
 An option over `coverage_max` fails the `constraints` check, so it has `ok: false`. `cpsat` keeps to the limit with a safe

@@ -1,0 +1,29 @@
+# fixtures/eight_rooms_corridor.yaml with wishes, written by hand. e2e/tests/authoring.spec.js writes the same wishes in the
+# editor and must send sent.json; tests/gates/test_f4.py checks that both mean the same brief and give the same options.
+name: eight_rooms_corridor
+site: {north: 30, hemisphere: S}
+spaces:
+  - {name: corridor, w: 1.8, l: 12, h: 3, program: corridor}
+  - {name: office_a, w: 4, l: 3, h: 3, program: room, wishes: {exterior: true}, tags: [quiet],
+     affinities: [{facade: sun, strength: should, weight: 4}]}
+  - {name: office_b, w: 4, l: 3, h: 3, program: room, wishes: {exterior: true}, tags: [quiet],
+     affinities: [{near: kitchen, depth: 3, strength: should, weight: 2}]}
+  - {name: office_c, w: 4, l: 3, h: 3, program: room, wishes: {exterior: true}}
+  - {name: office_d, w: 4, l: 3, h: 3, program: room, wishes: {exterior: true}}
+  - {name: meeting, w: 5, l: 4, h: 3, program: room, tags: [noisy]}
+  - {name: kitchen, w: 3, l: 3, h: 3, program: room, tags: [noisy]}
+  - {name: wc, w: 2, l: 3, h: 3, program: room, affinities: [{apart: meeting, strength: must}]}
+  - {name: storage, w: 2, l: 2, h: 3, program: room,
+     affinities: [{touch: wc, strength: must}, {touch: kitchen, strength: avoid}]}
+contacts:
+  - [corridor, office_a]
+  - [corridor, office_b]
+  - [corridor, office_c]
+  - [corridor, office_d]
+  - [corridor, meeting]
+  - [corridor, kitchen]
+  - [corridor, wc]
+  - [corridor, storage]
+  - [kitchen, meeting]
+affinities:
+  - {tags: [quiet, noisy], rule: apart, strength: should}

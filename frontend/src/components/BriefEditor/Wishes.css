@@ -1,0 +1,23 @@
+.wishes { display: flex; flex-direction: column; gap: 6px; }
+.wishes > summary, .wishes__tags > summary { cursor: pointer; }
+.wishes > summary h3 { display: inline; }
+.wishes__tags { margin: 6px 0; font-size: 11px; }
+.wishes__tags > summary { color: #aab; }
+.wishes__tags .wishes__field { display: grid; grid-template-columns: 110px 1fr; align-items: center; margin-top: 2px; }
+.wishes__tags .wishes__field span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wishes__field { display: flex; flex-direction: column; gap: 1px; min-width: 0; color: #aab; font-size: 11px; }
+.wishes__field input, .wishes__field select { width: 100%; min-width: 0; }
+.wishes__list { list-style: none; margin: 6px 0; padding: 0 3px; max-height: 420px; overflow: auto; }
+.wishes__row { padding: 3px 0; border-bottom: 1px solid #1f2a4d; font-size: 11px; }
+.wishes__line { display: flex; align-items: flex-start; gap: 5px; }
+.wishes__line .wish__letter { flex: none; margin-top: 2px; }
+.wishes__line button { flex: none; padding: 1px 6px; font-size: 11px; }
+.wishes__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wishes__word { display: block; color: #9aa3b8; font-size: 10px; }
+.wishes__form { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; margin: 4px 0; padding: 6px; border: 1px solid #2a2a4a; border-radius: 4px; }
+.wishes__form > p, .wishes__form > div, .wishes__field--wide { grid-column: 1 / -1; }
+.wishes__note { margin: 2px 0; color: #9aa3b8; font-size: 10px; }
+.wishes__preview { margin: 2px 0; color: #e0e0e0; font-size: 12px; overflow-wrap: anywhere; }
+.wishes__site { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.wishes__check { min-height: 16px; color: #9aa3b8; font-size: 10px; }
+.wishes :focus-visible { outline: 2px solid #4ecdc4; outline-offset: 1px; }

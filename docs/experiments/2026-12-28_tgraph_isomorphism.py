@@ -1,3 +1,4 @@
+# Runs on commit 2455299 or earlier: `side_graph` has returned a TGraph since. tests/gates/test_graph.py carries the check on.
 import sys, time, itertools
 import networkx as nx
 from networkx.algorithms.isomorphism import categorical_edge_match, categorical_node_match

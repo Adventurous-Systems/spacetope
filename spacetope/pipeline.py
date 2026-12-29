@@ -1,6 +1,7 @@
 """Generate -> realise -> verify -> score -> rank. Produces Options and scoreboard rows."""
 from __future__ import annotations
 
+import inspect
 import time
 from dataclasses import dataclass, field
 
@@ -21,6 +22,7 @@ class Option:
     generator: str = ""
     seed: int = 0
     analysis: dict = field(default_factory=dict)   # reported, not ranked (PLAN M9)
+    growth: dict = field(default_factory=dict)     # access, and for the beam grow and the order of spaces per level (M30)
 
     @property
     def ok(self) -> bool:
@@ -34,7 +36,7 @@ class Option:
         return {"generator": self.generator, "seed": self.seed, "ok": self.ok, "scores": self.scores, "analysis": self.analysis,
                 "signature": [list(s) for s in self.signature],
                 "placement": {n: b.to_dict() for n, b in self.placement.items()},
-                "verify": self.report.to_dict()}
+                "verify": self.report.to_dict(), **self.growth}
 
 
 def evaluate_placements(brief: Brief, placements: list[Placement], generator: str = "", seed: int = 0) -> list[Option]:
@@ -102,15 +104,22 @@ def generate(gen, brief: Brief, seed: int = 0, params: dict | None = None, name:
         from .circulation import prepare
         brief, _ = prepare(brief)  # raises BriefInvalid with plain messages
     t0 = time.perf_counter()
-    placements = gen(brief, params, seed)
+    grown: list[dict] = []
+    if "derivations" in inspect.signature(gen).parameters:
+        placements = gen(brief, params, seed, derivations=grown)
+    else:
+        placements = gen(brief, params, seed)
     t_gen = time.perf_counter() - t0
     t1 = time.perf_counter()
     records: dict[int, dict] = {}
+    growth = {id(pl): {"grow": d["grow"], "order": [lv["order"] for lv in d["levels"]]} for pl, d in zip(placements, grown)}
     if orient.wants_facade(brief):  # M21: turn or mirror each finished plan for its facade wishes, before de-duplication
         turned = []
         for pl in placements:
             q, rec = orient.best(brief, pl)
             records[id(q)] = rec
+            if id(pl) in growth:
+                growth[id(q)] = growth[id(pl)]
             turned.append(q)
         placements = turned
     if build == "top":
@@ -118,6 +127,7 @@ def generate(gen, brief: Brief, seed: int = 0, params: dict | None = None, name:
     else:
         options = evaluate_placements(brief, placements, name, seed)
     for o in options:
+        o.growth = {"access": brief.access, **growth.get(id(o.placement), {})}
         if id(o.placement) in records:
             o.analysis["orientation"] = records[id(o.placement)]
     t_real = time.perf_counter() - t1
@@ -141,11 +151,14 @@ def generate_with_fallback(brief: Brief, seed: int = 0, cpsat_seconds: float = 6
     """M30 part E: the fallback order per brief. The beam first; if none of its options verifies, `cpsat` within
     `cpsat_seconds`. Each option carries the generator that made it (`Option.generator`). `cpsat` is not
     deterministic under load (OR-Tools 9.15, tied optima), so a corpus stores the layouts it returns."""
-    from .solve.registry import GENERATORS, unsupported_reason
+    from .solve.registry import GENERATORS, GeneratorUnsupported, unsupported_reason
+    no_beam, no_cpsat = unsupported_reason("beam", brief), unsupported_reason("cpsat", brief)
+    if no_beam and no_cpsat:                    # a room over several levels (M43) in a brief with access: graph (M30)
+        raise GeneratorUnsupported(f"{no_beam}; {no_cpsat}")
     options: list[Option] = []
-    if unsupported_reason("beam", brief) is None:      # a room over several levels goes straight to cpsat (M43)
+    if not no_beam:                             # a room over several levels goes straight to cpsat (M43)
         options, _, _ = generate(GENERATORS["beam"], brief, seed, params, "beam")
-    if any(o.ok for o in options):
+    if any(o.ok for o in options) or no_cpsat:
         return options
     cp, _, _ = generate(GENERATORS["cpsat"], brief, seed, {"time_limit": cpsat_seconds}, "cpsat")
     return options + cp

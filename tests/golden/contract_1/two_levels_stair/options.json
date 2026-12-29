@@ -3,8 +3,8 @@
  "brief": "two_levels_stair",
  "generator": "beam",
  "seed": 0,
- "t_gen": 0.353,
- "t_realise": 2.219,
+ "t_gen": 0.346,
+ "t_realise": 1.94,
  "kernel": {
   "backend": "pythonocc",
   "version": "8.0.1.2"
@@ -405,7 +405,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.32s"
+      "detail": "CellComplex in 0.26s"
      },
      "cell_count": {
       "passed": true,
@@ -438,6 +438,26 @@
     },
     "failed_contacts": []
    },
+   "access": "corridor",
+   "grow": "corridor",
+   "order": [
+    [
+     "corridor_0",
+     "stair",
+     "lift",
+     "office_a",
+     "office_b",
+     "wc_0",
+     "kitchen"
+    ],
+    [
+     "corridor_1",
+     "office_c",
+     "meeting",
+     "office_d",
+     "wc_1"
+    ]
+   ],
    "rank": 0,
    "saved": {
     "brep": "tests/golden/contract_1/two_levels_stair/option_00.brep",
@@ -842,7 +862,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.06s"
+      "detail": "CellComplex in 0.05s"
      },
      "cell_count": {
       "passed": true,
@@ -875,6 +895,26 @@
     },
     "failed_contacts": []
    },
+   "access": "corridor",
+   "grow": "corridor",
+   "order": [
+    [
+     "corridor_0",
+     "stair",
+     "lift",
+     "office_a",
+     "office_b",
+     "wc_0",
+     "kitchen"
+    ],
+    [
+     "corridor_1",
+     "office_c",
+     "meeting",
+     "office_d",
+     "wc_1"
+    ]
+   ],
    "rank": 1,
    "saved": {
     "brep": "tests/golden/contract_1/two_levels_stair/option_01.brep",

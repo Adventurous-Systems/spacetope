@@ -220,6 +220,31 @@
       "placement",
       "brief"
      ]
+    },
+    "access": {
+     "enum": [
+      "corridor",
+      "graph"
+     ]
+    },
+    "grow": {
+     "enum": [
+      "corridor",
+      "hub",
+      "core",
+      "coalesce"
+     ],
+     "description": "beam only: how this option was grown"
+    },
+    "order": {
+     "type": "array",
+     "description": "beam only: the spaces in the order they were placed, one list per level",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
     }
    },
    "if": {

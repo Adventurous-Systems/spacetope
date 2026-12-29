@@ -12,6 +12,13 @@ from .grid import Box, contact_area, overlap_len
 SIDES_H = ("+x", "-x", "+y", "-y")
 
 
+def _turned(s, b: Box) -> bool:
+    """The space lies across its nominal axes. A hub that started longer than nominal (M30) is told by its width."""
+    if s.through and b.w != b.l and b.l == s.nominal_mm("w"):
+        return True
+    return (b.w, b.l) == (s.nominal_mm("l"), s.nominal_mm("w")) and b.w != b.l
+
+
 def redimension(brief: Brief, placement: dict[str, Box], door_mm: int = 900, time_limit: float = 5.0,
                 w_perim: int = 20, w_dev: int = 1) -> dict[str, Box] | None:
     """Objective = w_dev * sum(fractional deviation * 1e6) + w_perim * (W + L) in mm."""
@@ -22,7 +29,7 @@ def redimension(brief: Brief, placement: dict[str, Box], door_mm: int = 900, tim
     for n in names:
         s = brief.space(n)
         b = placement[n]
-        rotated = (b.w, b.l) == (s.nominal_mm("l"), s.nominal_mm("w")) and b.w != b.l
+        rotated = _turned(s, b)
         bw = s.band("l") if rotated else s.band("w")
         bl = s.band("w") if rotated else s.band("l")
         v[n] = {
@@ -73,7 +80,7 @@ def redimension(brief: Brief, placement: dict[str, Box], door_mm: int = 900, tim
     for n in names:
         s = brief.space(n)
         b = placement[n]
-        rotated = (b.w, b.l) == (s.nominal_mm("l"), s.nominal_mm("w")) and b.w != b.l
+        rotated = _turned(s, b)
         nom_w = s.nominal_mm("l") if rotated else s.nominal_mm("w")
         nom_l = s.nominal_mm("w") if rotated else s.nominal_mm("l")
         for var, nom in ((v[n]["w"], nom_w), (v[n]["l"], nom_l)):

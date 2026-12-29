@@ -4,7 +4,7 @@
  "generator": "beam",
  "seed": 0,
  "t_gen": 0.016,
- "t_realise": 0.743,
+ "t_realise": 0.484,
  "kernel": {
   "backend": "pythonocc",
   "version": "8.0.1.2"
@@ -92,7 +92,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.54s"
+      "detail": "CellComplex in 0.24s"
      },
      "cell_count": {
       "passed": true,
@@ -125,6 +125,15 @@
     },
     "failed_contacts": []
    },
+   "access": "corridor",
+   "grow": "corridor",
+   "order": [
+    [
+     "kitchen",
+     "living",
+     "bedroom"
+    ]
+   ],
    "rank": 0,
    "saved": {
     "brep": "tests/golden/contract_1/three_rooms/option_00.brep",
@@ -248,6 +257,15 @@
     },
     "failed_contacts": []
    },
+   "access": "corridor",
+   "grow": "corridor",
+   "order": [
+    [
+     "kitchen",
+     "living",
+     "bedroom"
+    ]
+   ],
    "rank": 1,
    "saved": {
     "brep": "tests/golden/contract_1/three_rooms/option_01.brep",

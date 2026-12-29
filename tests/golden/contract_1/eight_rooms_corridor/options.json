@@ -3,8 +3,8 @@
  "brief": "eight_rooms_corridor",
  "generator": "beam",
  "seed": 0,
- "t_gen": 0.188,
- "t_realise": 1.08,
+ "t_gen": 0.182,
+ "t_realise": 0.938,
  "kernel": {
   "backend": "pythonocc",
   "version": "8.0.1.2"
@@ -273,7 +273,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.05s"
+      "detail": "CellComplex in 0.03s"
      },
      "cell_count": {
       "passed": true,
@@ -306,6 +306,21 @@
     },
     "failed_contacts": []
    },
+   "access": "corridor",
+   "grow": "corridor",
+   "order": [
+    [
+     "corridor",
+     "meeting",
+     "kitchen",
+     "office_a",
+     "office_b",
+     "office_d",
+     "office_c",
+     "wc",
+     "storage"
+    ]
+   ],
    "rank": 0,
    "saved": {
     "brep": "tests/golden/contract_1/eight_rooms_corridor/option_00.brep",
@@ -610,6 +625,21 @@
     },
     "failed_contacts": []
    },
+   "access": "corridor",
+   "grow": "corridor",
+   "order": [
+    [
+     "corridor",
+     "meeting",
+     "kitchen",
+     "office_a",
+     "office_b",
+     "office_d",
+     "office_c",
+     "wc",
+     "storage"
+    ]
+   ],
    "rank": 1,
    "saved": {
     "brep": "tests/golden/contract_1/eight_rooms_corridor/option_01.brep",

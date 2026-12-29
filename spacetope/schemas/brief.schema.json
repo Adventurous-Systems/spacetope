@@ -20,7 +20,7 @@
   },
   "contacts": {
    "type": "array",
-   "description": "pairs that must share a wall; {door: true} asks for a door in it",
+   "description": "pairs that must share a wall; {door: true} asks for a door in it. With circulation.access: graph every contact has a door unless marked {door: false}",
    "items": {
     "type": "array",
     "minItems": 2,
@@ -167,6 +167,33 @@
        "minimum": 0
       }
      }
+    },
+    "access": {
+     "enum": [
+      "corridor",
+      "graph"
+     ],
+     "description": "corridor (the default): every room has a door to a corridor. graph: doors follow the contacts"
+    },
+    "entry": {
+     "type": "array",
+     "description": "where people come in, with access: graph",
+     "items": {
+      "type": "object",
+      "required": [
+       "space"
+      ],
+      "properties": {
+       "space": {
+        "type": "string"
+       },
+       "from": {
+        "type": "string",
+        "description": "exterior (the default) or the name of a space"
+       }
+      },
+      "additionalProperties": false
+     }
     }
    }
   },
@@ -221,6 +248,21 @@
   "expanded": {
    "type": "boolean",
    "description": "true in the brief saved beside an option: circulation is already written out as spaces"
+  },
+  "grow": {
+   "enum": [
+    "corridor",
+    "hub",
+    "core",
+    "coalesce"
+   ],
+   "description": "how the beam grows the plan; corridor when absent"
+  },
+  "order_variants": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 4,
+   "description": "how many ways of growing the beam tries, its own first"
   }
  },
  "$defs": {
@@ -482,6 +524,10 @@
     "covered": {
      "type": "boolean",
      "description": "false for an open court or terrace, which site.coverage_max does not count"
+    },
+    "through": {
+     "type": "boolean",
+     "description": "people may pass through it to another space, with access: graph; when absent, corridors and stairs only"
     }
    }
   }

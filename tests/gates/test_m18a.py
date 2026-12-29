@@ -61,7 +61,7 @@ def test_schemas_are_valid_schemas():
 
 def test_every_brief_in_the_repository_meets_the_schema():
     import yaml
-    briefs = [p for d in ("", "site", "field", "volume", "tall") for p in (ROOT / "fixtures" / d).glob("*.yaml")]
+    briefs = [p for d in ("", "site", "field", "volume", "tall", "growth") for p in (ROOT / "fixtures" / d).glob("*.yaml")]
     assert len(briefs) > 20
     for p in briefs:
         check("brief", yaml.safe_load(p.read_text()))
@@ -73,6 +73,36 @@ def test_schemas_validate_the_goldens(name):
     assert set(FILES) - set(found) <= {"option_00.doors.json"}      # only a brief with circulation has doors
     for f in found:
         check(FILES[f], json.loads((GOLDEN / name / f).read_text()))
+
+
+def test_the_schema_reads_the_growth_keys():
+    """Lanes meet here: `access: graph` (M30) is part of the brief's schema, so a wrong value is refused, not ignored."""
+    import yaml
+    good = yaml.safe_load((ROOT / "fixtures" / "growth" / "flat_hall.yaml").read_text())
+    for spoil in (lambda d: d["circulation"].update(access="doors"), lambda d: d.update(grow="spiral"), lambda d: d.update(order_variants=9),
+                  lambda d: d["circulation"].update(entry=[{"from": "exterior"}]), lambda d: d["spaces"][0].update(through="yes")):
+        d = json.loads(json.dumps(good))
+        spoil(d)
+        with pytest.raises(jsonschema.ValidationError):
+            check("brief", d)
+
+
+def test_a_tall_room_with_door_graph_access_is_refused_plainly():
+    """The beam cannot place a room over two levels (M43) and cpsat cannot take `access: graph` (M30): say both."""
+    from spacetope.brief import Brief
+    from spacetope.pipeline import generate_with_fallback
+    from spacetope.solve.registry import GENERATORS, GeneratorUnsupported
+    b = Brief.from_dict({"name": "tall_graph", "levels": 2, "level_height": 3, "circulation": {
+        "access": "graph", "stairs": [{"name": "st", "w": 3, "l": 5}], "entry": [{"space": "hall"}]},
+        "spaces": [{"name": "hall", "w": 6, "l": 6, "h": 3, "serves": [0, 1], "through": True},
+                   {"name": "study", "w": 4, "l": 4, "h": 3, "wishes": {"level": 1}}],
+        "contacts": [["hall", "st"], ["st", "study"]]})
+    assert Brief.from_dict(b.to_dict()).to_dict() == b.to_dict()
+    for name in ("beam", "cpsat"):
+        with pytest.raises(GeneratorUnsupported):
+            GENERATORS[name](b, None, 0)
+    with pytest.raises(GeneratorUnsupported, match="several levels.*access: graph"):
+        generate_with_fallback(b)
 
 
 def test_schemas_refuse_what_breaks_the_contract():

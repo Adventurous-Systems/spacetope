@@ -33,6 +33,9 @@ spacetope = "spacetope.cli:main"
 [tool.setuptools.packages.find]
 include = ["spacetope*"]
 
+[tool.setuptools.package-data]
+spacetope = ["schemas/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
