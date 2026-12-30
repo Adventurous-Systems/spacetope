@@ -578,8 +578,8 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
             length = V[c].l if c_side in ("+x", "-x") else V[c].w
             m.Add(sum(lit * lo_w for lit, lo_w, _ in terms) <= length + sum(over))
     # symmetry breaking among identical spaces
+    groups: dict[tuple, list[str]] = {}
     if p.symmetry_breaking:
-        groups: dict[tuple, list[str]] = {}
         partners = {s.name: tuple(sorted(b if a == s.name else a for a, b in brief.contacts if s.name in (a, b))) for s in brief.spaces}
         for s in brief.spaces:
             if s.wishes.get("level") is not None:
@@ -636,11 +636,17 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
     m.Minimize(obj)
 
     if hint:
+        # identical spaces are ordered by x above: give the hint's boxes out in that order, or the model rejects it
+        hint = dict(hint)
+        for names in groups.values():
+            if all(n in hint for n in names):
+                hint.update(zip(names, sorted((hint[n] for n in names), key=lambda b: (b.x, b.y))))
         for n, b in hint.items():
             if n not in V:
                 continue
             sp = brief.space(n)
-            rot = int((b.w, b.l) == (sp.nominal_mm("l"), sp.nominal_mm("w")) and sp.w != sp.l)
+            (w0, w1), (l0, l1) = sp.band("w"), sp.band("l")      # by its band: a stretched corridor is not at nominal size
+            rot = int(not (w0 <= b.w <= w1 and l0 <= b.l <= l1))
             m.AddHint(V[n].x, b.x); m.AddHint(V[n].y, b.y); m.AddHint(V[n].w, b.w); m.AddHint(V[n].l, b.l)
             m.AddHint(V[n].rot, rot)
         if stack_eq:                                   # the beam's aligned planes become hinted equalities
@@ -717,9 +723,10 @@ def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0, inf
     if warm:
         t0 = time.perf_counter()
         from .beam import BeamParams, beam_search
-        from .multilevel import beam_multilevel
+        from .multilevel import beam_multilevel, doors_if_needed
         bp = BeamParams(k=1, beam_width=8)
-        seeds = beam_multilevel(brief, bp, seed) if ((brief.levels or 1) > 1 or brief.envelope) else beam_search(brief, bp, seed)
+        search = beam_multilevel if (brief.levels or 1) > 1 or brief.envelope else beam_search
+        seeds = doors_if_needed(lambda q, _: search(brief, q, seed), brief, bp)
         hint = seeds[0] if seeds else None
         if not cp.deterministic:  # the warm start's wall time counts against a wall-clock budget only
             cp.time_limit = max(p_min := cp.per_solve_min, cp.time_limit - (time.perf_counter() - t0) - 1.0)  # warm start counts

@@ -7,7 +7,7 @@ Legacy briefs: per-floor stair and lift members are copied to every level at the
 Each upper level gets a stacking bonus for wall planes aligned with the level below, inside the shared envelope."""
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from ..brief import Brief
 from ..levels import assign_levels, core_stacks, envelope_mm, level_height_mm, shafts
@@ -114,12 +114,37 @@ def grown_ways(brief: Brief) -> list[str]:
     return ([own] + others)[:brief.order_variants]
 
 
+def doors_if_needed(search, brief: Brief, p: BeamParams, derivations: list | None = None) -> list[dict[str, Box]]:
+    """`search(params, derivations)` without the door look-ahead; when it finds nothing or a plan fails the kernel-free
+    checks, once more with it, and the result with more passing plans is kept (M31 C1). So a brief whose plans all pass
+    keeps them. Only when `p.doors_ahead` is None and the brief is not `access: graph`, where look-ahead is always on."""
+    if p.doors_ahead is not None or brief.access == "graph":
+        return search(p, derivations)
+    from ..preverify import preverify
+    best, most = [], -1
+    for ahead in (False, True):
+        ders = None if derivations is None else []
+        plans = search(replace(p, doors_ahead=ahead), ders)
+        passing = sum(preverify(brief, pl)[0] for pl in plans)
+        if passing > most:
+            best, most, kept = plans, passing, ders
+        if plans and passing == len(plans):
+            break
+    if derivations is not None:
+        derivations.extend(kept)
+    return best
+
+
 def beam_grown(brief: Brief, params: BeamParams | None = None, seed: int = 0,
                derivations: list | None = None) -> list[dict[str, Box]]:
+    """The beam on a brief as written (`_grown`), with the door look-ahead when it is needed."""
+    return doors_if_needed(lambda p, ders: _grown(brief, p, seed, ders), brief, params or BeamParams(), derivations)
+
+
+def _grown(brief: Brief, p: BeamParams, seed: int, derivations: list | None) -> list[dict[str, Box]]:
     """The beam on a brief as written: one level or several, in the brief's way of growing or in several of them
     (`order_variants`). Of several, the best `k` distinct options are kept: those that pass the kernel-free checks
     first, then by the beam's own score of the finished plan."""
-    p = params or BeamParams()
     search = beam_multilevel if (brief.levels or 1) > 1 or brief.envelope else beam_search
     if brief.order_variants <= 1:
         return search(brief, p, seed, derivations=derivations)

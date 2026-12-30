@@ -1,7 +1,9 @@
 """M31 gate, parts C1, C2, A and B, with the `network` check of D1 and the measures of D3 (docs/M31.md). The lines of the
 other parts are added when they start.
 
-`test_results_unchanged`: without `access: graph` the beam is as before M31 (same baseline as M18).
+`test_results_unchanged`: without look-ahead the beam is as before M31 (same baseline as M18).
+`test_doors_if_needed`: a brief whose plans all passed keeps them; the others get more passing plans, as recorded in
+`m31_beam_reference.json` (`python -m tests.gates.test_m31` writes it again, for a change that is meant).
 `test_never_refuses_a_good_layout`: layouts made without look-ahead that pass every door check are never called broken on
 the way. `test_doors_lookahead`: of those that fail, at least 90% are called broken before their last move (the line in
 docs/M31.md; its 392 failing model layouts are kept in another repository, so the beam's own failures stand in).
@@ -200,3 +202,34 @@ def test_network_check_can_fail():
     assert not ok and "should be of kind open" in why
     moved = {**pl, "stair": replace(pl["stair"], x=pl["stair"].x + 50_000)}
     assert "does not run along" in check(brief, moved, doors)[1]
+
+
+# --- when the look-ahead comes in ----------------------------------------------------------------------------------
+NEEDED_REF = ROOT / "tests" / "gates" / "m31_beam_reference.json"
+PLAIN_FIXTURES = sorted(p.stem for p in (ROOT / "fixtures").glob("*.yaml"))
+
+
+def needed(name) -> dict:
+    """The seeds 0-4 on which `name` has a plan that fails without look-ahead: how many pass before and after, and the plans."""
+    from bench.beam_reference import placement_hash
+
+    brief, out = brief_of(name, 0), {}
+    for seed in range(5):
+        before, now = (GENERATORS["beam"](brief, params, seed) for params in (OFF, None))
+        n_before, n_now = (sum(preverify(brief, pl)[0] for pl in pls) for pls in (before, now))
+        if before and n_before == len(before):
+            assert placement_hash(now) == placement_hash(before), f"{name} seed {seed}: every plan passed, yet they changed"
+        else:
+            out[f"{name}/{seed}"] = {"before": n_before, "now": n_now, "sha256": placement_hash(now)}
+    return out
+
+
+@pytest.mark.parametrize("name", PLAIN_FIXTURES)
+def test_doors_if_needed(name):
+    got = needed(name)
+    assert got == {k: v for k, v in json.loads(NEEDED_REF.read_text()).items() if k.split("/")[0] == name}
+    assert all(v["now"] > v["before"] for v in got.values()), got
+
+
+if __name__ == "__main__":
+    NEEDED_REF.write_text(json.dumps({k: v for n in PLAIN_FIXTURES for k, v in needed(n).items()}, indent=1) + "\n")

@@ -48,7 +48,7 @@ the engine.
 | M18a | Versioned contract, exit codes, schemas | done; exit codes adopted and the Linux job green 2026-12-30; `v0.18.0` is not tagged | 35 |
 | M43 | Tall rooms and site coverage | done | 23 |
 | M30 A, B | Door-graph access, ways of growing | done; part C open | with M30 |
-| M31 | Circulation networks, doors and openings | **in progress**: C1, C2, A and B built (door look-ahead, six kinds of network); next C3–C7 and D (door widths and positions, windows, graded scores) | 35 so far |
+| M31 | Circulation networks, doors and openings | **in progress**: C1, C2, A and B built (door look-ahead, six kinds of network); next C3–C7 and D (door widths and positions, windows, graded scores) | 51 so far |
 | F4 | Wishes written as sentences in the brief editor | done | 13, and browser tests |
 | Graph layer | Classes, scores and analysis on TGraph; the assembly graph stays on networkx | done | 105 |
 

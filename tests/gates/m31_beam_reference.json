@@ -1,0 +1,52 @@
+{
+ "apartments_four_levels/1": {
+  "before": 1,
+  "now": 8,
+  "sha256": "414a7e317a91c59e5bd229f30a2fe6d049d0eedb64b3c72244340a5b44d66bf0"
+ },
+ "gallery_rich/2": {
+  "before": 6,
+  "now": 8,
+  "sha256": "472e9ec5515f0c61c0aea85bcd928a855cbcf0d86a44d5f773d210df1ef941dd"
+ },
+ "gallery_rich/4": {
+  "before": 3,
+  "now": 8,
+  "sha256": "c7f0df068624912be176fd94c275c69ca150fe759556f9ba75f31322f3f38165"
+ },
+ "house_ground/1": {
+  "before": 7,
+  "now": 8,
+  "sha256": "50515da46bf1e8ad6fa1538ec58da72b3cbf2bc6ae8cc712b0781f18cd55cff3"
+ },
+ "house_ground/3": {
+  "before": 0,
+  "now": 8,
+  "sha256": "038087129c162ec06c94cff9f62ccbc37727b609273eeb11f4d2e772224c6d32"
+ },
+ "school_l_corridor/0": {
+  "before": 0,
+  "now": 8,
+  "sha256": "66c0b88998d7affb1e4a02f43774557742fa29cf165e3aa7ad32347517201a38"
+ },
+ "school_l_corridor/1": {
+  "before": 0,
+  "now": 8,
+  "sha256": "003a8d07127364f62076a05519e167a8d552755120fd749a488432bb6e682bad"
+ },
+ "school_l_corridor/2": {
+  "before": 6,
+  "now": 8,
+  "sha256": "4367a61e56bc22fabb6d6342d1cc9629aa26d154c7c0a03ea45d233d4767966d"
+ },
+ "school_l_corridor/3": {
+  "before": 0,
+  "now": 8,
+  "sha256": "91ef2c0ebe15a82b7821fe7bdbc7bce1cd77cf4e680db12ff07ab5b515a03469"
+ },
+ "school_l_corridor/4": {
+  "before": 0,
+  "now": 8,
+  "sha256": "e404008a24ec8d862491b7540c7c439e98e20994558a5d9d4e7aa6fa8cae14ed"
+ }
+}

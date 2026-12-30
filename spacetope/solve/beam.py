@@ -43,8 +43,8 @@ class BeamParams:
                                    # makes the beam leave rooms off the corridor, so it is off; tight_corridors does the job
     tight_ratio: float = 0.75      # a corridor is tight when its partners' narrow sides need more than this share of its two sides (PLAN M15)
     w_affinity: float = 8.0        # per unit of soft weight for a touch/apart/stack/same_level affinity met (PLAN M20); 0 turns it off
-    doors_ahead: bool | None = None  # drop moves after which a door the brief needs can no longer be made (M31 C1); None = only
-                                   # under `access: graph`, so layouts from before M31 stay as they were
+    doors_ahead: bool | None = None  # drop moves after which a door the brief needs can no longer be made (M31 C1). None = always
+                                   # under `access: graph`, elsewhere only when a plan made without it fails (`multilevel.doors_if_needed`)
     affinity_order: bool = True    # spaces joined by stack/touch group affinities are placed as one run after the corridors (M20)
 
 
