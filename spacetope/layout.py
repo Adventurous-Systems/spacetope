@@ -268,7 +268,7 @@ class Table:
         g = self._walks.get(id(brief))
         if g is None:
             g = self._walks[id(brief)] = (self._group_graph(brief) if brief.groups
-                                          else self._path_graph(brief) if brief.sets
+                                          else self._path_graph(brief) if brief.sets or (brief.circulation or {}).get("found")
                                           else self._door_graph(brief) if brief.circulation
                                           else self._path_graph(brief) if getattr(brief, "paths", None)
                                           else self._access_graph(brief))

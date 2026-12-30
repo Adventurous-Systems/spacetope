@@ -160,3 +160,14 @@ def test_the_volume_solver_reads_any_brief_as_sets():
     r = volume.solve(b, "sets")
     assert r["kind"] == "sets" and {s["name"] for s in r["sets"]} == {"noisy", "quiet"}
     assert volume.solve(b, "power")["kind"] == "power"
+
+
+def test_doors_are_read_the_same_way_without_any_set():
+    """A brief without tags or sets has none after it is laid out either, and its rooms still open onto the circulation that was found."""
+    b = Brief.from_path(FIX / "sets/overlap.yaml")
+    b = dataclasses.replace(b, sets=[], affinities=[], spaces=[dataclasses.replace(s, tags=()) for s in b.spaces])
+    done = gather.build(b, 0, steps=60)
+    g = Table(done.layout, conformed=True).walk(done.brief)
+    rooms = {s.name for s in done.brief.spaces if s.program == "room"}
+    asked = {frozenset(c) for c in done.brief.contacts}
+    assert not done.brief.sets and all(frozenset(e) in asked for e in g.edges if set(e) <= rooms)

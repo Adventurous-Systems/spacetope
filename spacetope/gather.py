@@ -160,7 +160,7 @@ def _tidy(brief: Brief, spaces: list[Space], n: int, H: float) -> Brief:
     keep = [c for c in brief.contacts if c[0] in names and c[1] in names]
     return Brief(name=brief.name, spaces=spaces, contacts=keep, door_pairs=[d for d in brief.door_pairs if d in keep], levels=n, level_height=H, site=brief.site,
                  affinities=brief.affinities, void=brief.void, sets=brief.sets or [{"name": s.name, "any": [s.name]} for s in _sets.read(brief)[0]], expanded=True,
-                 circulation={k: v for k, v in (brief.circulation or {}).items() if k == "doors"} or None)
+                 circulation={"found": True, **{k: v for k, v in (brief.circulation or {}).items() if k == "doors"}})     # `Table.walk` reads doors by it
 
 
 def _try(args) -> tuple:
