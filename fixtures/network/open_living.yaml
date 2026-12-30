@@ -1,0 +1,28 @@
+# Kitchen, dining and living run into each other; private rooms lie off a hall (M31, kind: open).
+name: open_living
+levels: 1
+level_height: 3
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  entry:
+    - {space: hall, from: exterior}
+  network:
+    kind: open
+    nodes:
+      - {name: hall, w: 1.5, l: from_rooms}
+    links:
+      - [living, dining]
+      - [dining, kitchen]
+      - [living, hall, {kind: door}]
+spaces:
+  - {name: living, w: 5.7, l: 4.6, h: 3, program: room, through: true}
+  - {name: dining, w: 3.9, l: 3.6, h: 3, program: room, through: true}
+  - {name: kitchen, w: 3.8, l: 3.1, h: 3, program: room, through: true}
+  - {name: bed1, w: 4.1, l: 3.6, h: 3, program: room}
+  - {name: bed2, w: 3.4, l: 3.2, h: 3, program: room}
+  - {name: bath, w: 2.2, l: 2.4, h: 3, program: room}
+contacts:
+  - [hall, bed1]
+  - [hall, bed2]
+  - [hall, bath]

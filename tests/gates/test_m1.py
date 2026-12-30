@@ -161,7 +161,7 @@ def test_cli_realise_accepts_a_circulation_brief(tmp_path, fixtures_dir):
     assert gen.returncode == 0, gen.stderr[-500:]
     assert json.loads(gen.stdout)["options"]
     index = json.loads((tmp_path / "g" / "options.json").read_text())
-    assert index["kernel"]["backend"] in ("topologic_core", "pythonocc")
+    assert index["kernel"]["backend"] == "pythonocc"
     res = subprocess.run([sys.executable, "-m", "spacetope.cli", "realise", str(fixtures_dir / "two_levels_stair.yaml"),
                           str(tmp_path / "g" / "option_00.placement.json")], capture_output=True, text=True,
                          cwd=str(fixtures_dir.parent))

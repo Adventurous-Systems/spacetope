@@ -136,11 +136,12 @@ OBJ + JSON, Plotly HTML, and topologicpy's TPY archive, which keeps the cell dat
 
 ### Requirements
 
-- **macOS on Apple Silicon.** This is the tested platform. The geometry kernel `topologic_core` ships no
-  macOS Intel wheel.
-- **Python 3.11 exactly** (`>=3.11,<3.12`); 3.11.9 is tested.
+- **macOS on Apple Silicon.** This is the tested platform.
+- **A conda-forge package manager** (micromamba, mamba, Miniforge or pixi). The geometry kernel, PythonOCC, is
+  distributed on conda-forge and not on PyPI.
+- **Python 3.12** (`>=3.12,<3.13`); 3.12.16 from conda-forge is tested.
 - **Node.js 18 or newer**, only for the browser canvas and its tests.
-- About 1 GB of disk for the Python environment.
+- About 1.2 GB of disk for the Python environment.
 
 ### Install
 
@@ -148,19 +149,21 @@ OBJ + JSON, Plotly HTML, and topologicpy's TPY archive, which keeps the cell dat
 git clone https://github.com/Adventurous-Systems/spacetope.git
 cd spacetope
 
-# Python 3.11 (with pyenv: pyenv install 3.11.9 && pyenv local 3.11.9)
-python3.11 -m venv .venv
-source .venv/bin/activate
+# Python 3.12 and the PythonOCC kernel from conda-forge, into ./.venv-occ
+micromamba create -p ./.venv-occ --override-channels -c conda-forge python=3.12 "pythonocc-core=8.0.1*" pip
+micromamba activate ./.venv-occ
 
-pip install -e ".[dev]"      # engine + web server + test tools
-# pip install -e .           # engine only (CLI and Python API)
-# pip install -e ".[web]"    # engine + web server, no test tools
+python -m pip install -e ".[dev]"      # engine + web server + test tools
+# python -m pip install -e .           # engine only (CLI and Python API)
+# python -m pip install -e ".[web]"    # engine + web server, no test tools
 ```
 
-Check the install. This runs the fast test suite, about 60 tests in under 10 seconds:
+Do not install PythonOCC with pip, and use `python -m pip` so that packages land in the active environment.
+
+Check the install. This runs the fast test suite, about 420 tests in about 2 minutes:
 
 ```bash
-pytest -m "not slow"
+pytest -m "not slow" --ignore=tests/gates/test_m6.py
 ```
 
 ### Your first options
@@ -184,10 +187,10 @@ spacetope generate fixtures/two_levels_stair.yaml --generator cpsat --out out/tw
 Run two terminals from the repository root:
 
 ```bash
-# 1. the API on port 8000
-uvicorn backend.app.main:app --port 8000 --reload --reload-dir spacetope --reload-dir backend
+# 1. the API on port 8100
+uvicorn backend.app.main:app --port 8100 --reload --reload-dir spacetope --reload-dir backend
 
-# 2. the canvas on port 5173 (forwards /api and /static to port 8000)
+# 2. the canvas on port 5173 (forwards /api and /static to port 8100)
 cd frontend && npm install && npx vite --port 5173
 ```
 
@@ -395,7 +398,7 @@ spacetope programme clinic --seeds 0-99 --out out/clinic_briefs
 ## Tests and benchmarks
 
 ```bash
-pytest -m "not slow"          # fast suite, under 10 s
+pytest -m "not slow" --ignore=tests/gates/test_m6.py          # fast suite, about 2 min
 pytest -m gate_m7             # one milestone gate (builds geometry; minutes)
 ```
 
@@ -408,7 +411,7 @@ Browser tests (Playwright):
 ```bash
 cd e2e && npm install && npx playwright install chromium
 npx playwright test                    # replays recorded API responses; needs only the canvas
-REAL_BACKEND=1 npx playwright test     # against the real API on port 8000
+REAL_BACKEND=1 npx playwright test     # against the real API on port 8100
 ```
 
 ## Known limits
@@ -467,7 +470,7 @@ spacetope is dual-licensed by **Adventurous Systems**:
 - **[Commercial licence](COMMERCIAL.md)**: for closed-source products and services.
 
 Versions up to commit `c419c33` (2026-10-16) were released under Apache-2.0. Third-party terms are in
-[`NOTICE`](NOTICE). topologicpy is LGPL-3.0-or-later. The `topologic_core` kernel it uses is AGPL-3.0 upstream
-and is not covered by the commercial licence.
+[`NOTICE`](NOTICE). topologicpy is LGPL-3.0-or-later and its kernel, PythonOCC, is LGPL-3.0-or-later. The AGPL
+`topologic_core` kernel of earlier versions is no longer used.
 
 Contributions are welcome under a DCO sign-off and the CLA in [`CONTRIBUTING.md`](CONTRIBUTING.md).

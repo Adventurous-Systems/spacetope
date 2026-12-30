@@ -5,10 +5,9 @@ from dataclasses import dataclass, field
 
 from topologicpy.Cell import Cell
 from topologicpy.Dictionary import Dictionary
-from topologicpy.Edge import Edge
 from topologicpy.Topology import Topology
-from topologicpy.Vertex import Vertex
 
+from . import network
 from .brief import Brief
 from .levels import level_height_mm
 from .placement import Placement, diagnose_contact, overlaps
@@ -52,22 +51,6 @@ def _contact_failures(intent: AssemblyGraph, realised_contacts: set[Contact], pl
     return fails
 
 
-def _door_pairs_graph(cc) -> set:
-    """Door pairs through topologicpy.Graph (the pre-M9 path, kept as the fallback)."""
-    from topologicpy.Graph import Graph
-    g = Graph.ByTopology(cc, direct=False, directApertures=True, silent=True)
-    verts = Graph.Vertices(g) or []
-    names = [Dictionary.ValueAtKey(Topology.Dictionary(v), "name") for v in verts]
-    index = {tuple(round(c, 5) for c in Vertex.Coordinates(v)): n for v, n in zip(verts, names)}
-    realised = set()
-    for e in Graph.Edges(g) or []:
-        a = index.get(tuple(round(c, 5) for c in Vertex.Coordinates(Edge.StartVertex(e))))
-        b = index.get(tuple(round(c, 5) for c in Vertex.Coordinates(Edge.EndVertex(e))))
-        if a and b:
-            realised.add(frozenset((a, b)))
-    return realised
-
-
 def check_doors(brief: Brief, r: Realised) -> tuple[bool, str]:
     """M7.4: planned doors exist, sit on internal walls, match topologic's door graph, and give access."""
     if not brief.circulation:
@@ -84,9 +67,9 @@ def check_doors(brief: Brief, r: Realised) -> tuple[bool, str]:
     if len(internal) != len(attached):
         issues.append(f"{len(attached) - len(internal)} doors are not on internal walls")
     from .tgraph import door_pairs
-    realised = door_pairs(r.cc)  # TGraph: same graph, ~4x faster (PLAN M9); None -> fall back to Graph
+    realised = door_pairs(r.cc)  # TGraph; topologicpy.Graph, the fallback until PLAN0, is gone from 0.9.97
     if realised is None:
-        realised = _door_pairs_graph(r.cc)
+        return False, "the door graph could not be read from the complex"
     planned = {d.pair for d in r.doors}
     for pair in sorted(planned - realised, key=sorted):
         issues.append("missing door: " + "–".join(sorted(pair)))
@@ -142,5 +125,7 @@ def verify(brief: Brief, placement: Placement, intent: AssemblyGraph | None = No
     checks["constraints"] = check_constraints(brief, placement)
     checks["doors"] = check_doors(brief, r)
     checks["affinities"] = check_affinities(brief, placement)
+    if network.declared(brief):
+        checks["network"] = network.check(brief, placement, r.doors)
     ok = all(p for p, _ in checks.values())
     return VerifyReport(ok, checks, fails, r)

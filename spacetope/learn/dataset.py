@@ -2,6 +2,7 @@
 from stored coordinates (integrity), and to train proposal models on brief graph -> relations."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -13,8 +14,23 @@ from ..solve.grid import Box
 from ..verify import verify
 
 
+ROW_SCHEMA = 1  # docs/ROW_SCHEMA.md; a row without `row_schema` is version 0
+
+
+def row_id(brief: dict, signature: list) -> str:
+    """The first 16 hex characters of sha1 over the canonical JSON of a row's `brief` and `signature`: the same brief
+    with the same contacts, whatever the sizes, positions, generator or seed. Stored with the row, never recomputed
+    for a row that has one, so a later change to the brief format does not rename old rows."""
+    text = json.dumps({"brief": brief, "signature": signature}, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha1(text.encode()).hexdigest()[:16]
+
+
+def _identified(row: dict) -> dict:
+    return {"row_schema": ROW_SCHEMA, "row_id": row_id(row["brief"], row["signature"]), **row}
+
+
 def option_row(brief: Brief, option: Option) -> dict:
-    return {
+    return _identified({
         "brief": brief.to_dict(),
         "brief_graph": {"nodes": [{"name": s.name, "program": s.program, "w": s.w, "l": s.l, "h": s.h} for s in brief.spaces],
                         "required": [list(c) for c in brief.contacts]},
@@ -23,7 +39,7 @@ def option_row(brief: Brief, option: Option) -> dict:
         "signature": [list(s) for s in option.signature],
         "placement": {n: b.to_dict() for n, b in option.placement.items()},
         "scores": option.scores,
-    }
+    })
 
 
 def write_rows(rows: Iterable[dict], path: str | Path) -> int:
@@ -38,7 +54,13 @@ def write_rows(rows: Iterable[dict], path: str | Path) -> int:
 
 
 def read_rows(path: str | Path) -> list[dict]:
-    return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    """Every row of a file, of any schema version. A row from before `row_id` gets one; its `row_schema` reads 0."""
+    rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    for r in rows:
+        r.setdefault("row_schema", 0)
+        if "row_id" not in r:
+            r["row_id"] = row_id(r["brief"], r["signature"])
+    return rows
 
 
 def check_row(row: dict) -> tuple[bool, str]:
@@ -90,7 +112,7 @@ def placement_row(brief: Brief, placement: dict, generator: str = "", seed: int 
     rows can be made by the thousand; `check_row` re-realises and re-verifies a sample against the kernel."""
     from ..score import cheap_scores
     intent = assembly_from_placement(brief, placement)
-    return {
+    return _identified({
         "brief": brief.to_dict(),
         "brief_graph": {"nodes": [{"name": s.name, "program": s.program, "w": s.w, "l": s.l, "h": s.h} for s in brief.spaces],
                         "required": [list(c) for c in brief.contacts]},
@@ -101,7 +123,7 @@ def placement_row(brief: Brief, placement: dict, generator: str = "", seed: int 
         "placement": {n: b.to_dict() for n, b in placement.items()},
         "scores": cheap_scores(brief, placement),
         "preverified": True,
-    }
+    })
 
 
 def rows_from_programme(programme: str, seeds, generator, gen_name: str = "beam", params: dict | None = None,

@@ -1,0 +1,36 @@
+# Two groups of classrooms, each round its own shared room, joined by a short link (M31, kind: hubs).
+name: hubs_school
+levels: 1
+level_height: 3
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  entry:
+    - {space: link, from: exterior}
+  network:
+    kind: hubs
+    nodes:
+      - {name: link, w: 2.1, l: 4.3}
+    links:
+      - [shared_a, link]
+      - [link, shared_b]
+spaces:
+  - {name: shared_a, w: 7.4, l: 6.6, h: 3, program: room, through: true}
+  - {name: shared_b, w: 7.1, l: 6.9, h: 3, program: room, through: true}
+  - {name: class_1, w: 7.6, l: 6.8, h: 3, program: room}
+  - {name: class_2, w: 7.2, l: 6.6, h: 3, program: room}
+  - {name: class_3, w: 7.4, l: 6.5, h: 3, program: room}
+  - {name: class_4, w: 7.7, l: 6.9, h: 3, program: room}
+  - {name: class_5, w: 7.1, l: 6.4, h: 3, program: room}
+  - {name: class_6, w: 7.5, l: 6.7, h: 3, program: room}
+  - {name: wc_a, w: 2.6, l: 3.1, h: 3, program: room}
+  - {name: wc_b, w: 2.4, l: 3.3, h: 3, program: room}
+contacts:
+  - [shared_a, class_1]
+  - [shared_a, class_2]
+  - [shared_a, class_3]
+  - [shared_a, wc_a]
+  - [shared_b, class_4]
+  - [shared_b, class_5]
+  - [shared_b, class_6]
+  - [shared_b, wc_b]

@@ -14,28 +14,25 @@ rights for them.
 
 Third-party components used at runtime, with their own licences:
 
-  topologicpy            LGPL-3.0-or-later. The pinned 0.9.71 declares "GNU LESSER GENERAL
-                         PUBLIC LICENSE Version 3" and ships the LGPL and GPL texts in its
-                         wheel (verified 2026-09-27). spacetope imports it and neither copies
-                         nor modifies it; LGPL is compatible with both the AGPL release and
-                         a commercial licence, provided topologicpy stays replaceable.
-  topologic_core         The binary geometry kernel topologicpy falls back to. Its package
-                         metadata declares NO licence at all, and its upstream source
-                         (github.com/wassimj/Topologic) is AGPL-3.0 (checked 2026-09-27).
-                         This is the one copyleft obligation in this project that is not
-                         settled, and it is the strongest: an in-process C extension under a
-                         licence whose §13 reaches users of a network service, which the
-                         FastAPI backend could become.
-                         Two routes out, neither taken yet:
-                           * topologicpy 0.9.71 prefers a PythonOCC backend and uses this
-                             kernel only as the fallback, so installing pythonocc-core
-                             (LGPL-3.0) may remove the dependency — untested here, and it
-                             needs the same verify-everything treatment as a version bump.
-                           * a Rust core for Topologic, owned by this project, is in
-                             development and is intended to replace this kernel.
-                         The AGPL release of spacetope may be combined with it. A commercial
-                         licence of spacetope does NOT cover this binary: a closed build, or a
-                         commercial licensee, must use a kernel without it.
+  topologicpy            LGPL-3.0-or-later. The pinned 0.9.97 declares "GNU LESSER GENERAL
+                         PUBLIC LICENSE Version 3" in its package metadata (read 2026-12-28).
+                         spacetope imports it and neither copies nor modifies it; LGPL is
+                         compatible with both the AGPL release and a commercial licence,
+                         provided topologicpy stays replaceable.
+  pythonocc-core         LGPL-3.0-or-later (conda-forge metadata of 8.0.1.2, read 2026-12-28).
+                         The geometry kernel topologicpy 0.9.97 uses, and the only one it
+                         supports. Installed from conda-forge; imported, not copied or modified.
+  Open CASCADE (occt)    LGPL-2.1-only (conda-forge metadata of 8.0.1, read 2026-12-28).
+                         The C++ library PythonOCC binds, loaded as a shared library.
+  topologic_core         No longer used (docs/PLAN0.md, 2026-12-28). Versions of spacetope
+                         that pinned topologicpy 0.9.71 or earlier loaded this binary kernel,
+                         whose upstream source is AGPL-3.0 and whose package metadata declares
+                         no licence. Anyone building from such a version: a commercial licence
+                         of spacetope does NOT cover that binary.
+                         A conda-forge environment also contains packages under other
+                         licences (for example readline, GPL-3.0-only, a dependency of the
+                         Python interpreter there). Anyone redistributing an environment,
+                         not only spacetope, must review them.
   OR-Tools (ortools)     Apache-2.0
   trimesh                MIT
   NetworkX               BSD-3-Clause

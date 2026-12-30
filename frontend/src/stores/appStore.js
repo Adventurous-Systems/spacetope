@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { hasWishes } from '../components/BriefEditor/wishModel';
 
 /** fetch JSON; on failure the error carries the HTTP status and any validation problems from the API. */
 const api = async (path, opts) => {
@@ -16,6 +17,9 @@ const api = async (path, opts) => {
   return res.json();
 };
 
+const CHECK_DELAY = 500;   // ms after the last edit before the brief goes to the engine for a check
+let checkTimer = null;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Brief -> expand and validate -> job -> options -> selection. One store, no framework leakage into components. */
@@ -27,6 +31,8 @@ const useAppStore = create((set, get) => ({
   briefId: null,
   problems: [],         // validation or generator problems that blocked generation
   warnings: [],
+  loads: 0,             // how many briefs were loaded, so the editor starts afresh on each
+  check: null,          // live check of a brief with wishes: 'checking', 'ok', 'problems' or why it could not run
   generator: 'beam',
   seed: 0,
   status: 'idle',
@@ -47,27 +53,49 @@ const useAppStore = create((set, get) => ({
     set({ status: 'loading brief', error: null });
     try {
       const brief = await api(`/api/fixtures/${name}`);
-      set({ brief, expanded: null, briefId: null, problems: [], warnings: [], options: [], current: null,
+      set({ brief, loads: get().loads + 1, expanded: null, briefId: null, problems: [], warnings: [], options: [], current: null,
             detail: null, highlight: null, status: 'brief loaded', exported: null });
+      get().checkSoon();
     } catch (e) { set({ error: e.message, status: 'error' }); }
   },
-  setBrief: (brief) => set({ brief, briefId: null, expanded: null, problems: [] }),
+  setBrief: (brief) => {
+    set({ brief, briefId: null, expanded: null, problems: [], warnings: get().warnings.filter((w) => !w.where) });
+    get().checkSoon();
+  },
+
+  // Live validation (F4), only for a brief with wishes: the engine's messages arrive while the architect writes.
+  checkSoon: () => {
+    clearTimeout(checkTimer);
+    const { brief } = get();
+    if (!hasWishes(brief)) { set({ check: null }); return; }
+    set({ check: 'checking' });
+    checkTimer = setTimeout(async () => {
+      const current = () => get().brief === brief && get().check === 'checking';   // not edited, not generated since
+      try {
+        const posted = await api('/api/brief', { method: 'POST', body: JSON.stringify(brief) });
+        if (current()) set({ problems: [], warnings: posted.warnings || [], check: 'ok' });
+      } catch (e) {
+        if (current()) set(e.problems ? { problems: e.problems, check: 'problems' } : { check: `not checked: ${e.message}` });
+      }
+    }, CHECK_DELAY);
+  },
   setGenerator: (generator) => set({ generator }),
   setSeed: (seed) => set({ seed }),
 
   generate: async () => {
     const { brief, generator, seed } = get();
     if (!brief) return;
-    set({ status: 'checking brief', error: null, problems: [], warnings: [], options: [], current: null,
+    clearTimeout(checkTimer);
+    set({ status: 'checking brief', check: null, error: null, problems: [], warnings: [], options: [], current: null,
           detail: null, highlight: null, wishSort: null, exported: null });
     let posted;
     try {
       posted = await api('/api/brief', { method: 'POST', body: JSON.stringify(brief) });
     } catch (e) {
-      set({ problems: e.problems || [{ message: e.message, severity: 'error' }], status: 'brief has problems' });
+      set({ problems: e.problems || [{ message: e.message, severity: 'error' }], status: 'brief has problems', check: 'problems' });
       return;
     }
-    set({ briefId: posted.brief_id, expanded: posted.brief, warnings: posted.warnings || [],
+    set({ briefId: posted.brief_id, expanded: posted.brief, warnings: posted.warnings || [], check: 'ok',
           status: `generating (${generator}, seed ${seed})` });
     try {
       let job = await api('/api/generate', { method: 'POST', body: JSON.stringify({ brief_id: posted.brief_id, generator, seed }) });

@@ -1,0 +1,43 @@
+# Offices round a stair: four passages close a loop, so there are two ways to every room (M31, kind: ring).
+name: ring_office
+levels: 1
+level_height: 3
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  stairs:
+    - {name: stair, w: 3.2, l: 5.1}
+  entry:
+    - {space: north, from: stair}
+  network:
+    kind: ring
+    round: stair
+    nodes:
+      - {name: north, w: 1.5, l: from_rooms}
+      - {name: east, w: 1.5, l: from_rooms}
+      - {name: south, w: 1.5, l: from_rooms}
+      - {name: west, w: 1.5, l: from_rooms}
+    links:
+      - [north, east]
+      - [east, south]
+      - [south, west]
+      - [west, north]
+spaces:
+  - {name: office_1, w: 3.6, l: 4.7, h: 3, program: room}
+  - {name: office_2, w: 3.1, l: 4.2, h: 3, program: room}
+  - {name: office_3, w: 4.3, l: 3.9, h: 3, program: room}
+  - {name: office_4, w: 3.4, l: 4.4, h: 3, program: room}
+  - {name: office_5, w: 3.8, l: 4.1, h: 3, program: room}
+  - {name: office_6, w: 2.9, l: 3.7, h: 3, program: room}
+  - {name: office_7, w: 4.1, l: 4.6, h: 3, program: room}
+  - {name: office_8, w: 3.3, l: 3.5, h: 3, program: room}
+contacts:
+  - [stair, north]
+  - [north, office_1]
+  - [north, office_2]
+  - [east, office_3]
+  - [east, office_4]
+  - [south, office_5]
+  - [south, office_6]
+  - [west, office_7]
+  - [west, office_8]

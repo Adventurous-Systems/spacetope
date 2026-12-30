@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 HIST = ROOT / "bench" / "history"
 M19_CSV = HIST / "2026-11-15_m19_affinity.csv"
 M20_CSV = HIST / "2026-11-15_m20_affinity.csv"
+BEFORE_M31 = {"doors_ahead": False}        # the reference is of the beam as it was; test_m31 covers the door look-ahead
 REFERENCE = ROOT / "tests" / "gates" / "m20_beam_reference.json"
 SEARCHED = ("touch", "apart", "stack", "same_level")
 
@@ -136,7 +137,7 @@ def test_beam_placements_are_identical_on_briefs_without_searched_affinities(fix
         if any(a.kind in SEARCHED for a in affinity.search_items(brief)):
             continue
         assert p.stem in ref["fixtures"], f"no reference for {p.stem}"
-        got = beam_reference(p, ref["seed"])
+        got = beam_reference(p, ref["seed"], BEFORE_M31)
         assert got == ref["fixtures"][p.stem], p.stem
         checked.append(p.stem)
     assert len(checked) >= 8, checked

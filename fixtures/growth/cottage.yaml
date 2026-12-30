@@ -1,0 +1,23 @@
+# A cottage with no hall: the living room, the kitchen and a small lobby are the way through (M30 A).
+name: cottage
+levels: 1
+level_height: 3
+grow: hub
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  entry:
+    - {space: living, from: exterior}
+spaces:
+  - {name: living, w: 5, l: 4.5, h: 3, program: room, through: true, wishes: {exterior: true}}
+  - {name: kitchen, w: 3.5, l: 3.5, h: 3, program: room, through: true, wishes: {exterior: true}}
+  - {name: lobby, w: 1.6, l: 1.6, h: 3, program: room, through: true}
+  - {name: bed1, w: 4, l: 3.5, h: 3, program: room, wishes: {exterior: true}}
+  - {name: bed2, w: 3.5, l: 3, h: 3, program: room, wishes: {exterior: true}}
+  - {name: bath, w: 2, l: 2.2, h: 3, program: room}
+contacts:
+  - [living, kitchen]
+  - [living, lobby]
+  - [lobby, bed1]
+  - [lobby, bed2]
+  - [lobby, bath]

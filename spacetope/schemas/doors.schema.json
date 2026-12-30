@@ -1,0 +1,70 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "spacetope/contract/1/doors.schema.json",
+ "title": "spacetope doors",
+ "description": "The planned doors of one option. Lengths in integer millimetres.",
+ "type": "array",
+ "items": {
+  "type": "object",
+  "required": [
+   "a",
+   "b",
+   "kind",
+   "level",
+   "side",
+   "plane_mm",
+   "lo_mm",
+   "hi_mm",
+   "z_mm",
+   "height_mm",
+   "name"
+  ],
+  "properties": {
+   "a": {
+    "type": "string",
+    "description": "the space whose wall `side` holds the door"
+   },
+   "b": {
+    "type": "string"
+   },
+   "kind": {
+    "enum": [
+     "room",
+     "stair",
+     "lift"
+    ]
+   },
+   "level": {
+    "type": "integer",
+    "minimum": 0
+   },
+   "side": {
+    "enum": [
+     "+x",
+     "-x",
+     "+y",
+     "-y"
+    ]
+   },
+   "plane_mm": {
+    "type": "integer"
+   },
+   "lo_mm": {
+    "type": "integer"
+   },
+   "hi_mm": {
+    "type": "integer"
+   },
+   "z_mm": {
+    "type": "integer"
+   },
+   "height_mm": {
+    "type": "integer",
+    "minimum": 1
+   },
+   "name": {
+    "type": "string"
+   }
+  }
+ }
+}

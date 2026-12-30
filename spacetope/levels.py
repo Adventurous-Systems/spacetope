@@ -24,13 +24,15 @@ def envelope_mm(brief: Brief) -> dict[str, int] | None:
 
 def assign_levels(brief: Brief, seed: int = 0) -> dict[str, int]:
     """Level per floor-bound space. Shafts (stairs and lifts with `serves`) have a span instead and are
-    not in the result; see `shafts` and `shafts_on`."""
+    not in the result; see `shafts` and `shafts_on`. A tall room (M43) is, with the lowest level it stands on."""
     n = brief.levels or 1
     rng = random.Random(seed)
     lv: dict[str, int] = {}
     for s in brief.spaces:
         if "level" in s.wishes:
             lv[s.name] = int(s.wishes["level"]) % n
+        elif s.is_tall:                       # the lowest level it stands on (M43)
+            lv[s.name] = s.serves[0]
     same: dict[str, set[str]] = {}
     if rules := _level_rules(brief):      # `must` affinities about levels act like an explicit wishes.level (M20)
         for name in rules["ground"]:
@@ -59,7 +61,8 @@ def assign_levels(brief: Brief, seed: int = 0) -> dict[str, int]:
     area = {k: 0 for k in range(n)}
     for name, k in lv.items():
         s = brief.space(name)
-        area[k] += s.nominal_mm("w") * s.nominal_mm("l")
+        for kk in range(k, s.serves[1] + 1) if s.is_tall else (k,):
+            area[kk] += s.nominal_mm("w") * s.nominal_mm("l")
     rest = [s for s in brief.spaces if s.name not in lv and not s.is_shaft]
     rng.shuffle(rest)
     rest.sort(key=lambda s: -(s.w * s.l))

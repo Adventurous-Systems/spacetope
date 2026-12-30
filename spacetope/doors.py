@@ -3,8 +3,11 @@ generators can leave room for doors. Door planning, realisation and verification
 Plan: docs/2026-09-13_M7_vertical_circulation_plan.md §3.5 (rules D8, sizes D9)."""
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass
+
 from .brief import Brief
-from .circulation import door_kind, door_spec
+from .circulation import door_kind, door_spec, entries
+from .network import open_pairs
 from .units import to_mm
 
 from .solve.grid import touches  # noqa: E402  (pure integer geometry, no topologicpy)
@@ -13,21 +16,71 @@ LEGACY_DOOR_MM = 900  # briefs without a circulation section keep the pre-M7 rul
 HSIDES = ("+x", "-x", "+y", "-y")
 
 
+@dataclass(frozen=True)
+class Front:
+    """What one space opens onto. `any_of`: one door, onto whichever target suits it best (on every level served, for
+    a shaft). Otherwise one door onto the single target named."""
+    space: str
+    targets: tuple[str, ...]
+    any_of: bool
+
+
+@dataclass(frozen=True)
+class DoorRule:
+    fronts: tuple[Front, ...]           # the doors to plan, in planning order
+    pairs: frozenset[frozenset[str]]    # every pair that needs a door's width of wall when it touches
+
+
+def door_rule(brief: Brief) -> DoorRule:
+    """Which spaces each space's door may open onto. The only place that decides it (M30 A): the search, the door
+    plan and the checks all read this.
+
+    `access: corridor` (the default): every shaft and every room onto any corridor, then the room-to-room doors the
+    brief marks. `access: graph`: one door per contact not marked `{door: false}`."""
+    key = (id(brief.spaces), len(brief.spaces), id(brief.contacts), len(brief.contacts), id(brief.door_pairs),
+           len(brief.door_pairs), id(brief.no_doors), len(brief.no_doors), brief.access)
+    cached = brief.__dict__.get("_door_rule")   # read a million times in a search, like `Brief.by_name`
+    if cached is None or cached[0] != key:
+        fronts = _contact_fronts(brief) if brief.access == "graph" else _corridor_fronts(brief)
+        pairs = {frozenset((f.space, t)) for f in fronts for t in f.targets}
+        if brief.access != "graph":
+            pairs |= brief.marked_door_pairs()
+        cached = brief.__dict__["_door_rule"] = (key, DoorRule(tuple(fronts), frozenset(pairs)))
+    return cached[1]
+
+
+def _corridor_fronts(brief: Brief) -> list[Front]:
+    corridors = tuple(s.name for s in brief.spaces if s.program == "corridor")
+    return ([Front(s.name, corridors, True) for s in brief.spaces if s.is_shaft]
+            + [Front(s.name, corridors, True) for s in brief.spaces if s.program == "room"]
+            + [Front(a, (b,), False) for a, b in brief.door_pairs       # shaft doors are the first rule
+               if brief.space(a).program == "room" and brief.space(b).program == "room"])
+
+
+def _contact_fronts(brief: Brief) -> list[Front]:
+    closed = {frozenset(p) for p in brief.no_doors}
+    out: list[Front] = []
+    seen: set[frozenset[str]] = set()
+    for a, b in brief.contacts:
+        pair = frozenset((a, b))
+        if pair in closed or pair in seen or a not in brief.by_name or b not in brief.by_name:
+            continue
+        seen.add(pair)
+        if brief.space(b).is_shaft and not brief.space(a).is_shaft:
+            a, b = b, a                 # a stair or lift door is named from the shaft, as in the corridor rule
+        out.append(Front(a, (b,), False))
+    return out
+
+
 def door_kind_for(brief: Brief, a: str, b: str) -> str | None:
-    """'room' | 'stair' | 'lift' when the pair needs a door, else None (circulation briefs only)."""
-    sa, sb = brief.space(a), brief.space(b)
-    pair = frozenset((a, b))
-    shaft = sa if sa.is_shaft else sb if sb.is_shaft else None
-    other = sb if shaft is sa else sa
-    if shaft is not None:
-        if other.program == "corridor" or pair in brief.marked_door_pairs():
-            return door_kind(shaft.program)
+    """'room' | 'stair' | 'lift' | 'open' when the pair needs a door, else None (circulation briefs only)."""
+    if frozenset((a, b)) not in door_rule(brief).pairs:
         return None
-    if {sa.program, sb.program} == {"room", "corridor"}:
-        return "room"
-    if pair in brief.marked_door_pairs():
-        return "room"
-    return None
+    sa, sb = brief.space(a), brief.space(b)
+    if frozenset((a, b)) in open_pairs(brief):
+        return "open"
+    shaft = sa if sa.is_shaft else sb if sb.is_shaft else None
+    return "room" if shaft is None else door_kind(shaft.program)
 
 
 def touch_ok(brief: Brief, a: str, box_a, b: str, box_b, legacy_door_mm: int = LEGACY_DOOR_MM) -> bool:
@@ -47,8 +100,8 @@ def corridor_opening_mm(brief: Brief, a: str, b: str) -> int:
     """Two corridor segments of one level's spine meet over the full corridor width: an opening, not a door (M15b).
     0 when the pair is not two corridors on the same level."""
     sa, sb = brief.space(a), brief.space(b)
-    if sa.program != "corridor" or sb.program != "corridor":
-        return 0
+    if sa.program != "corridor" or sb.program != "corridor" or brief.access == "graph":
+        return 0                     # under `access: graph` two passages meet as their link says (M31)
     la, lb = sa.wishes.get("level"), sb.wishes.get("level")
     if la is None or lb is None or int(la) != int(lb):
         return 0
@@ -72,9 +125,49 @@ def required_overlap_mm(brief: Brief, a: str, b: str, legacy_door_mm: int = LEGA
     return to_mm(spec[kind]["w"] + 2 * spec["jamb"])
 
 
-# ----------------------------------------------------------------------------- door planning (M7.4, pure)
+def exterior_entries(brief: Brief) -> list[str]:
+    """Spaces people enter from outside (`access: graph`), so they keep a door's width of outside wall (M30)."""
+    return list(dict.fromkeys(a for a, origin in entries(brief) if origin == "exterior"))
 
-from dataclasses import asdict, dataclass  # noqa: E402
+
+def entry_need_mm(brief: Brief) -> int:
+    spec = door_spec(brief)
+    return to_mm(spec["room"]["w"] + 2 * spec["jamb"])
+
+
+def outside_wall_mm(name: str, placement: dict) -> int:
+    """The longest stretch of `name`'s walls with nothing in front of it on its level, however far away: outside wall
+    one can walk straight out of. A slot between two rooms, or a court closed on all sides, does not count."""
+    box = placement[name]
+    best = 0
+    for side in HSIDES:
+        along = "y" if side in ("+x", "-x") else "x"
+        lo, hi = box.interval(along)
+        ahead = []
+        for n, o in placement.items():
+            if n == name or o.z >= box.z1 or o.z1 <= box.z:
+                continue
+            if {"+x": o.x1 > box.x1, "-x": o.x < box.x, "+y": o.y1 > box.y1, "-y": o.y < box.y}[side]:
+                ahead.append(o.interval(along))
+        at = lo
+        for a, b in sorted(ahead):
+            best = max(best, min(a, hi) - at)
+            at = max(at, b)
+        best = max(best, hi - at)
+    return best
+
+
+def closed_entries(brief: Brief, placement: dict) -> list[str]:
+    """Outside entries already placed that lack a door's width of outside wall. Adding a box never opens one again,
+    so the search drops a move that closes an entry."""
+    names = [n for n in exterior_entries(brief) if n in placement]
+    if not names:
+        return []
+    need = entry_need_mm(brief)
+    return [n for n in names if outside_wall_mm(n, placement) < need]
+
+
+# ----------------------------------------------------------------------------- door planning (M7.4, pure)
 
 import networkx as nx  # noqa: E402
 
@@ -87,7 +180,7 @@ from .solve.grid import Box, OPPOSITE, overlap_len  # noqa: E402
 class Door:
     a: str            # the space on whose wall `side` the door sits
     b: str            # the space it opens into
-    kind: str         # room | stair | lift
+    kind: str         # room | stair | lift | open (no leaf, M31)
     level: int
     side: str         # side of `a` facing `b`
     plane_mm: int     # x (for ±x) or y (for ±y) coordinate of the shared wall
@@ -139,7 +232,7 @@ def _level_of(box: Box, H: int) -> int:
 
 
 def plan_doors(brief: Brief, placement: dict[str, Box]) -> tuple[list[Door], list[Problem]]:
-    """Doors required by rule D8, centred on their shared wall. Briefs without circulation get no doors."""
+    """The doors `door_rule` asks for, centred on their shared wall. Briefs without circulation get no doors."""
     if not brief.circulation:
         return [], []
     H = level_height_mm(brief)
@@ -164,18 +257,12 @@ def plan_doors(brief: Brief, placement: dict[str, Box]) -> tuple[list[Door], lis
         centre = (lo + hi) // 2
         return Door(a, b, kind, level, side, plane, centre - width // 2, centre - width // 2 + width, z0, height)
 
-    # corridors by the level their box sits on, whatever they are called (review 2026-09-13, #4)
-    corridors_on: dict[int, list[str]] = {}
-    for c in brief.spaces:
-        if c.program == "corridor" and c.name in placement:
-            corridors_on.setdefault(_level_of(placement[c.name], H), []).append(c.name)
-    # 1. shafts: a door to a corridor on every served level (the one sharing the longest wall)
-    for s in brief.spaces:
-        if not s.is_shaft:
-            continue
+    def shaft_doors(s, targets: tuple[str, ...]) -> None:
+        """A door to a corridor on every served level (the one sharing the longest wall)."""
         kind = door_kind(s.program)
         for k in range(s.serves[0], s.serves[1] + 1):
-            candidates = corridors_on.get(k, [])
+            # by the level the corridor's box sits on, whatever it is called (review 2026-09-13, #4)
+            candidates = [c for c in targets if c in placement and _level_of(placement[c], H) == k]
             if not candidates:
                 problems.append(Problem("door_corridor", f"{s.name} serves level {k} but there is no corridor on level {k}"))
                 continue
@@ -186,41 +273,43 @@ def plan_doors(brief: Brief, placement: dict[str, Box]) -> tuple[list[Door], lis
             d = make(s.name, corridor, kind, k)
             if d:
                 doors.append(d)
-    # 2. rooms: exactly one door to a corridor on their level (required contact first, then the longest wall)
+
     required = brief.required_pairs()
-    for s in brief.spaces:
-        if s.program != "room":
-            continue
+
+    def room_door(s, targets: tuple[str, ...]) -> None:
+        """Exactly one door to a corridor on its level (required contact first, then the longest wall)."""
         box = placement[s.name]
         k = _level_of(box, H)
         need_room = to_mm(spec["room"]["w"]) + 2 * jamb
         candidates = []
-        for c in brief.spaces:
-            if c.program != "corridor" or _level_of(placement[c.name], H) != k:
+        for c in targets:
+            if _level_of(placement[c], H) != k:
                 continue
-            wall = _best_wall(box, placement[c.name], k * H, (k + 1) * H)
+            wall = _best_wall(box, placement[c], k * H, (k + 1) * H)
             if wall is None:
                 continue
             have = wall[3] - wall[2]
             # a wall wide enough for the door beats a required contact that is too short
-            candidates.append((have >= need_room, frozenset((s.name, c.name)) in required, have, c.name))
+            candidates.append((have >= need_room, frozenset((s.name, c)) in required, have, c))
         if not candidates:
             problems.append(Problem("door_room", f"{s.name} touches no corridor on level {k}, so it has no door"))
-            continue
+            return
         *_, corridor = max(candidates)
         d = make(s.name, corridor, "room", k)
         if d:
             doors.append(d)
-    # 3. room-to-room doors the brief marks explicitly
-    shaft_names = {s.name for s in brief.spaces if s.is_shaft}
-    for a, b in brief.door_pairs:
-        if a in shaft_names or b in shaft_names:
-            continue  # shaft doors are rule 1
-        if brief.space(a).program == "room" and brief.space(b).program == "room":
-            k = _level_of(placement[a], H)
-            d = make(a, b, "room", k)
-            if d:
-                doors.append(d)
+
+    for f in door_rule(brief).fronts:
+        s = brief.space(f.space)
+        if f.any_of:
+            (shaft_doors if s.is_shaft else room_door)(s, f.targets)
+            continue
+        b = f.targets[0]
+        # a shaft's door is on the level of the space it opens into, not on the level the shaft starts from
+        k = _level_of(placement[b], H) if s.is_shaft else _level_of(placement[f.space], H)
+        d = make(f.space, b, door_kind_for(brief, f.space, b), k)
+        if d:
+            doors.append(d)
     return doors, problems
 
 
@@ -261,11 +350,49 @@ def access_graph(brief: Brief, placement: dict[str, Box]) -> nx.Graph:
     return g
 
 
+def access_starts(brief: Brief) -> list[str]:
+    """Where people come in under `access: graph`: the entry spaces, or the stairs when the brief names no entry."""
+    return list(dict.fromkeys(a for a, _ in entries(brief))) or [s.name for s in brief.spaces if s.program == "stair"]
+
+
+def reachable(brief: Brief, edges, starts: list[str]) -> set[str]:
+    """Spaces reached from `starts` along `edges` (pairs of names), passing only through passable spaces."""
+    near: dict[str, list[str]] = {}
+    for a, b in edges:
+        near.setdefault(a, []).append(b)
+        near.setdefault(b, []).append(a)
+    seen, todo = set(starts), list(starts)
+    while todo:
+        for x in near.get(todo.pop(), ()):
+            if x not in seen:
+                seen.add(x)
+                if brief.space(x).passable:
+                    todo.append(x)
+    return seen
+
+
+def _graph_access_problems(brief: Brief, placement: dict[str, Box], doors: list[Door]) -> list[Problem]:
+    """`access: graph` (M30): every space reaches an entry through doors, passing only through passable spaces; every
+    level has an entry or a stair door; an entry from outside has a door's width of outside wall."""
+    H = level_height_mm(brief)
+    reached = reachable(brief, door_graph(brief, doors, placement).edges, access_starts(brief))
+    problems = [Problem("access", f"{s.name} cannot reach an entry through doors and passable spaces")
+                for s in brief.spaces if s.program != "void" and s.name not in reached]
+    on = {_level_of(placement[a], H) for a, _ in entries(brief)} | {d.level for d in doors if d.kind == "stair"}
+    problems += [Problem("access", f"level {k} has no entry and no stair door") for k in range(brief.levels or 1) if k not in on]
+    need = entry_need_mm(brief)
+    problems += [Problem("entry", f"{n} needs {_fmt(need / 1000)} m of outside wall for the entry; "
+                                  f"it has {_fmt(outside_wall_mm(n, placement) / 1000)} m") for n in closed_entries(brief, placement)]
+    return problems
+
+
 def access_problems(brief: Brief, placement: dict[str, Box], doors: list[Door]) -> list[Problem]:
     """Every room reaches a stair through doors (or a corridor, when the brief has no stairs);
-    with more than one level, every level has a stair door."""
+    with more than one level, every level has a stair door. Under `access: graph`, `_graph_access_problems`."""
     if not brief.circulation:
         return []
+    if brief.access == "graph":
+        return _graph_access_problems(brief, placement, doors)
     H = level_height_mm(brief)
     g = door_graph(brief, doors, placement)
     stairs = [s.name for s in brief.spaces if s.program == "stair"]

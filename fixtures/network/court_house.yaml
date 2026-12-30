@@ -1,0 +1,38 @@
+# Rooms round an open court, reached by a walk along its four sides (M31, kind: courtyard).
+name: court_house
+levels: 1
+level_height: 3
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  entry:
+    - {space: walk_s, from: exterior}
+  network:
+    kind: courtyard
+    court: {name: court, w: 5.2, l: 6.7}
+    nodes:
+      - {name: walk_n, w: 1.6, l: from_rooms}
+      - {name: walk_e, w: 1.6, l: from_rooms}
+      - {name: walk_s, w: 1.6, l: from_rooms}
+      - {name: walk_w, w: 1.6, l: from_rooms}
+    links:
+      - [walk_n, walk_e]
+      - [walk_e, walk_s]
+      - [walk_s, walk_w]
+      - [walk_w, walk_n]
+spaces:
+  - {name: living, w: 5.4, l: 4.6, h: 3, program: room}
+  - {name: dining, w: 4.1, l: 3.7, h: 3, program: room}
+  - {name: kitchen, w: 3.6, l: 3.4, h: 3, program: room}
+  - {name: study, w: 3.2, l: 3.1, h: 3, program: room}
+  - {name: bed1, w: 4.2, l: 3.7, h: 3, program: room}
+  - {name: bed2, w: 3.7, l: 3.3, h: 3, program: room}
+  - {name: bath, w: 2.4, l: 2.3, h: 3, program: room}
+contacts:
+  - [walk_n, living]
+  - [walk_n, dining]
+  - [walk_e, kitchen]
+  - [walk_e, study]
+  - [walk_s, bed1]
+  - [walk_w, bed2]
+  - [walk_w, bath]

@@ -18,6 +18,7 @@ from ortools.sat.python import cp_model
 
 from .. import affinity as _aff
 from ..brief import Brief, Space
+from ..coverage import limit_mm2
 from ..doors import LEGACY_DOOR_MM, required_overlap_mm
 from ..levels import assign_levels, core_stacks, envelope_mm, level_height_mm
 from ..placement import assembly_from_placement
@@ -40,6 +41,9 @@ class CpsatParams:
     # time units instead of wall-clock seconds; the wall clock is kept only as a guard, at 10 times. Off by
     # default, so existing results do not change. Repeat runs then agree on an idle machine but NOT under load
     # (OR-Tools 9.15 returns different tied optima; measured 2026-12-04): a corpus stores the layouts instead.
+    # With `workers=1` it is repeatable, under load too (M18a, measured 2026-12-29). The interleaved search was the
+    # source, not the one worker, so it is off then, and so is the wall-clock guard. The LP is off as well: without
+    # the interleaved portfolio the plain search proves optimality with it off and stalls with it on.
     deterministic: bool = False
     w_dev: int = 1                  # per (fractional deviation * 1e6)
     w_perim: int = 20               # per mm of W + L
@@ -422,6 +426,41 @@ class _AffinityBlock:
                 self.add(af, False)
 
 
+def _coverage_bound(m: cp_model.CpModel, V: dict[str, _Vars], most: dict[str, int], per_level: list[list[str]],
+                    limit: int, horizon: int) -> None:
+    """PLAN M43: the site area under the covered spaces is at most `limit` mm2. `most`: the largest area of each covered
+    space. Safe, not exact: two free rectangles are laid on the plan, every covered space lies inside one of them or is
+    counted by itself, and the sum of the three parts, which is never less than the ground covered, keeps the limit. An
+    open court inside a rectangle is counted, so a layout just under the limit can be missed, never one over it let in."""
+    if not most:
+        return
+    area = {}
+    for n, hi in most.items():
+        area[n] = m.NewIntVar(0, hi, f"cv_a_{n}")
+        m.AddMultiplicationEquality(area[n], [V[n].w, V[n].l])
+    for names in per_level:                  # implied: the spaces of one level do not overlap
+        m.Add(sum(area[n] for n in names) <= limit)
+    parts: list = []
+    inside: dict[str, list] = {n: [] for n in most}
+    for i in range(2):
+        x0, x1, y0, y1 = (m.NewIntVar(0, 2 * horizon, f"cv_{c}_{i}") for c in ("x0", "x1", "y0", "y1"))
+        w, l = m.NewIntVar(0, 2 * horizon, f"cv_w_{i}"), m.NewIntVar(0, 2 * horizon, f"cv_l_{i}")
+        m.Add(x1 == x0 + w); m.Add(y1 == y0 + l)
+        part = m.NewIntVar(0, limit, f"cv_part_{i}")
+        m.AddMultiplicationEquality(part, [w, l])
+        parts.append(part)
+        for n in most:
+            lit = m.NewBoolVar(f"cv_in_{n}_{i}")
+            m.Add(V[n].x >= x0).OnlyEnforceIf(lit); m.Add(V[n].x1 <= x1).OnlyEnforceIf(lit)
+            m.Add(V[n].y >= y0).OnlyEnforceIf(lit); m.Add(V[n].y1 <= y1).OnlyEnforceIf(lit)
+            inside[n].append(lit)
+    for n, hi in most.items():
+        alone = m.NewIntVar(0, hi, f"cv_alone_{n}")
+        m.Add(alone >= area[n]).OnlyEnforceIf([lit.Not() for lit in inside[n]])
+        parts.append(alone)
+    m.Add(sum(parts) <= limit)
+
+
 def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
                 hint: dict[str, Box] | None = None) -> CpsatResult:
     """`hint`: a feasible placement (e.g. from the beam) used as a CP-SAT solution hint (warm start)."""
@@ -436,9 +475,9 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
     horizon_l = min(env["l"], total_w) if env else total_w
 
     def span(name: str) -> tuple[int, int]:
-        """Levels a space occupies: one level for floor-bound spaces, the served range for shafts (M7)."""
+        """Levels a space occupies: one level for floor-bound spaces, the served range for shafts (M7) and tall rooms (M43)."""
         sp = brief.space(name)
-        return sp.serves if sp.is_shaft else (levels[name], levels[name])
+        return sp.serves if sp.serves is not None else (levels[name], levels[name])
 
     def can_touch(a: str, b: str) -> bool:
         (a0, a1), (b0, b1) = span(a), span(b)
@@ -485,7 +524,7 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
                 continue
             opts = []
             for c in circ:
-                if not can_touch(c.name, r.name):
+                if not on_level(c.name, span(r.name)[0]):      # a tall room is entered from its lowest level (M43)
                     continue
                 key = frozenset((r.name, c.name))
                 if key in lits_by_pair:
@@ -539,13 +578,13 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
             length = V[c].l if c_side in ("+x", "-x") else V[c].w
             m.Add(sum(lit * lo_w for lit, lo_w, _ in terms) <= length + sum(over))
     # symmetry breaking among identical spaces
+    groups: dict[tuple, list[str]] = {}
     if p.symmetry_breaking:
-        groups: dict[tuple, list[str]] = {}
         partners = {s.name: tuple(sorted(b if a == s.name else a for a, b in brief.contacts if s.name in (a, b))) for s in brief.spaces}
         for s in brief.spaces:
             if s.wishes.get("level") is not None:
                 continue
-            key = (s.program, s.w, s.l, s.h, span(s.name), partners[s.name], tuple(sorted(s.wishes.items())))
+            key = (s.program, s.w, s.l, s.h, span(s.name), partners[s.name], tuple(sorted(s.wishes.items())), s.covered)
             groups.setdefault(key, []).append(s.name)
         for names in groups.values():
             for a, b in zip(names, names[1:]):
@@ -557,6 +596,11 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         block = _AffinityBlock(m, V, span, p, 4 * max(horizon, horizon_l) + 4 * H, env, brief)
         block.build(affs)
         aff_terms = block.terms
+    limit = limit_mm2(brief)
+    if limit is not None:
+        covered = [s for s in brief.spaces if s.covered]
+        _coverage_bound(m, V, {s.name: s.band("w")[1] * s.band("l")[1] for s in covered},
+                        [[s.name for s in covered if on_level(s.name, k)] for k in range(n_levels)], limit, max(horizon, horizon_l))
     # objective
     W = m.NewIntVar(0, 2 * max(horizon, horizon_l), "W"); L = m.NewIntVar(0, 2 * max(horizon, horizon_l), "L")
     for v in V.values():
@@ -592,11 +636,17 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
     m.Minimize(obj)
 
     if hint:
+        # identical spaces are ordered by x above: give the hint's boxes out in that order, or the model rejects it
+        hint = dict(hint)
+        for names in groups.values():
+            if all(n in hint for n in names):
+                hint.update(zip(names, sorted((hint[n] for n in names), key=lambda b: (b.x, b.y))))
         for n, b in hint.items():
             if n not in V:
                 continue
             sp = brief.space(n)
-            rot = int((b.w, b.l) == (sp.nominal_mm("l"), sp.nominal_mm("w")) and sp.w != sp.l)
+            (w0, w1), (l0, l1) = sp.band("w"), sp.band("l")      # by its band: a stretched corridor is not at nominal size
+            rot = int(not (w0 <= b.w <= w1 and l0 <= b.l <= l1))
             m.AddHint(V[n].x, b.x); m.AddHint(V[n].y, b.y); m.AddHint(V[n].w, b.w); m.AddHint(V[n].l, b.l)
             m.AddHint(V[n].rot, rot)
         if stack_eq:                                   # the beam's aligned planes become hinted equalities
@@ -620,7 +670,10 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         solver = cp_model.CpSolver()
         solver.parameters.num_workers = p.workers
         solver.parameters.random_seed = seed + i
-        if p.deterministic:
+        if p.deterministic and p.workers == 1:
+            solver.parameters.linearization_level = 0
+            solver.parameters.max_deterministic_time = seconds
+        elif p.deterministic:
             solver.parameters.interleave_search = True
             solver.parameters.max_deterministic_time = seconds
             solver.parameters.max_time_in_seconds = 10 * seconds
@@ -660,8 +713,9 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
     return CpsatResult(final, placements, time.perf_counter() - t_start, statuses)
 
 
-def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0) -> list[dict[str, Box]]:
-    """CP-SAT warm-started with the best beam placement (survey: CDCL/heuristic -> CP-SAT warm start)."""
+def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0, info: dict | None = None) -> list[dict[str, Box]]:
+    """CP-SAT warm-started with the best beam placement (survey: CDCL/heuristic -> CP-SAT warm start).
+    `info`, when a dict, receives the solver's `status`: OK, INFEASIBLE (proven) or UNKNOWN (out of time) (M18a)."""
     params = dict(params or {})
     warm = params.pop("warm_start", True)
     hint = None
@@ -669,10 +723,14 @@ def cpsat_generator(brief: Brief, params: dict | None = None, seed: int = 0) -> 
     if warm:
         t0 = time.perf_counter()
         from .beam import BeamParams, beam_search
-        from .multilevel import beam_multilevel
+        from .multilevel import beam_multilevel, doors_if_needed
         bp = BeamParams(k=1, beam_width=8)
-        seeds = beam_multilevel(brief, bp, seed) if ((brief.levels or 1) > 1 or brief.envelope) else beam_search(brief, bp, seed)
+        search = beam_multilevel if (brief.levels or 1) > 1 or brief.envelope else beam_search
+        seeds = doors_if_needed(lambda q, _: search(brief, q, seed), brief, bp)
         hint = seeds[0] if seeds else None
         if not cp.deterministic:  # the warm start's wall time counts against a wall-clock budget only
             cp.time_limit = max(p_min := cp.per_solve_min, cp.time_limit - (time.perf_counter() - t0) - 1.0)  # warm start counts
-    return solve_cpsat(brief, cp, seed, hint=hint).placements
+    res = solve_cpsat(brief, cp, seed, hint=hint)
+    if info is not None:
+        info["status"] = res.status
+    return res.placements

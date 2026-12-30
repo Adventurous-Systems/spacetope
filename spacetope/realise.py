@@ -36,6 +36,13 @@ def cell_dictionary(brief: Brief, name: str, box: Box) -> dict:
 
 KERNEL_RETRIES = 2
 
+# PLAN0 (docs/TOPOLOGICPY_NOTES.md §15): on topologicpy 0.9.97 / PythonOCC the merge tolerance is a healing distance.
+# At the default (1e-4 m) the kernel closes gaps and straightens wall kinks up to 0.1 mm by moving faces, which
+# changes cell volumes. Solver output is on a 1 mm grid, so one micron is a thousandth of the smallest real distance:
+# exact contacts still merge, and nothing is moved to make one. Never raise it.
+MERGE_TOLERANCE = 1e-6
+
+
 
 def make_cell(name: str, box: Box, dictionary: dict):
     """Build one box cell and prove it landed where asked. In long-lived processes topologic_core
@@ -188,9 +195,10 @@ def realise(brief: Brief, placement: Placement, intent: AssemblyGraph | None = N
     if len(cells) == 1:
         cc = cells[0]
     else:
-        cc = CellComplex.ByCells(cells, silent=True)
-    # A failed merge: None on 0.9.57, an empty CellComplex on topologic_core 0.9.71, and on PythonOCC every cell
-    # with no shared face across the gap (docs/TOPOLOGICPY_NOTES.md §14). The connectivity test below covers the last.
+        cc = CellComplex.ByCells(cells, tolerance=MERGE_TOLERANCE, silent=True)
+    # A failed merge: None on 0.9.57 and 0.9.97, an empty CellComplex on 0.9.71 with topologic_core, and on 0.9.71 with
+    # PythonOCC every cell with no shared face across the gap (docs/TOPOLOGICPY_NOTES.md §14, §15). The connectivity
+    # test below covers the last, whichever version returns it.
     if cc is None or (len(cells) > 1 and not (Topology.Cells(cc) or [])):
         raise RealiseError("CellComplex.ByCells built nothing (gaps or disjoint cells)")
     if Topology.IsInstance(cc, "CellComplex"):

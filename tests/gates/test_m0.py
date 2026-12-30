@@ -14,12 +14,11 @@ FIXTURE_NAMES = ("three_rooms", "eight_rooms_corridor", "two_levels_stair")
 
 
 def test_pins():
+    # PLAN0 (2026-12-28): topologicpy 0.9.97 on PythonOCC; the kernel comes from conda-forge, so it has no pip pin
     from spacetope import kernel
-    assert version("topologicpy") == "0.9.71"
+    assert version("topologicpy") == "0.9.97"
     k = kernel.active()
-    assert k["version"].startswith(kernel.PINS[k["backend"]]), k
-    if kernel.requested():
-        assert k["backend"] == kernel.requested(), k
+    assert k["backend"] == "pythonocc" and k["version"].startswith(kernel.PINS["pythonocc"]), k
 
 
 @pytest.mark.parametrize("name", FIXTURE_NAMES)

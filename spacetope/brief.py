@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -38,9 +38,11 @@ class Space:
     program: str = "room"
     tol: float | dict[str, tuple[float, float]] | None = None
     wishes: dict[str, Any] = field(default_factory=dict)
-    serves: tuple[int, int] | None = None   # stairs and lifts: inclusive range of levels the shaft spans (M7)
+    serves: tuple[int, int] | None = None   # inclusive range of levels: a stair's or lift's shaft (M7), a tall room (M43)
     tags: tuple[str, ...] = ()               # free labels that affinity rules select by (M19)
     affinities: tuple[dict, ...] = ()        # wishes about this space, as written (M19); read by `affinity.expand`
+    covered: bool = True                     # counts towards `site.coverage_max`; False for an open court or terrace (M43)
+    through: bool | None = None              # may people pass through it (`access: graph`, M30)? None = the program's default
 
     def __post_init__(self) -> None:
         if self.program not in PROGRAMS:
@@ -85,6 +87,11 @@ class Space:
     def is_vertical(self) -> bool:
         return self.program in ("stair", "elevator")
 
+    @property
+    def passable(self) -> bool:
+        """People may walk through it to reach another space (M30): as marked, else corridors and stairs only."""
+        return self.program in ("corridor", "stair") if self.through is None else self.through
+
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"name": self.name, "w": self.w, "l": self.l, "h": self.h, "program": self.program}
         if self.tol is not None:
@@ -97,11 +104,20 @@ class Space:
             d["tags"] = list(self.tags)
         if self.affinities:
             d["affinities"] = [dict(a) if isinstance(a, dict) else a for a in self.affinities]
+        if not self.covered:
+            d["covered"] = False
+        if self.through is not None:
+            d["through"] = self.through
         return d
 
     @property
     def is_shaft(self) -> bool:
         return self.is_vertical and self.serves is not None
+
+    @property
+    def is_tall(self) -> bool:
+        """A space other than a stair or lift that names the levels it stands on (M43)."""
+        return self.serves is not None and not self.is_vertical
 
 
 @dataclass
@@ -120,6 +136,9 @@ class Brief:
     paths: list[dict] = field(default_factory=list)  # routes through the site, as written (M27); read by `field`
     void: dict | None = None  # {blocks: [{boundary: [[x, y], ...], levels: [from, to]}]}: the volume to fill (M29)
     expanded: bool = False  # True once circulation has been expanded into concrete spaces
+    no_doors: list[tuple[str, str]] = field(default_factory=list)  # contacts marked {door: false} (M30)
+    grow: str | None = None  # how the beam grows the plan: corridor (default) | hub | core | coalesce (M30) | network (M31)
+    order_variants: int = 1  # how many growing orders the beam tries, its own first (M30)
 
     def __post_init__(self) -> None:
         names = [s.name for s in self.spaces]
@@ -136,6 +155,8 @@ class Brief:
             self.level_height = round(float(self.level_height), 3)
             if self.level_height <= 0:
                 raise BriefError("level_height must be positive")
+        if any(s.is_tall for s in self.spaces):
+            self.spaces = [self._tall(s) if s.is_tall else s for s in self.spaces]
         known = set(names) | (set() if self.expanded else set(generated_names(self)))
         known |= {str(p["name"]) for p in self.paths if isinstance(p, dict) and "name" in p}  # a contact may name a path
         norm: list[tuple[str, str]] = []
@@ -153,6 +174,21 @@ class Brief:
                 raise BriefError(f"door {a}-{b} has no matching contact")
             doors.append((a, b))
         self.door_pairs = doors
+
+    def _tall(self, s: Space) -> Space:
+        """A tall space with the height its levels give it, or a plain error (M43)."""
+        (lo, hi), n = s.serves, int(self.levels or 1)
+        if s.program == "corridor":
+            raise BriefError(f"{s.name}: a corridor stands on one level; use wishes.level instead of serves")
+        if not 0 <= lo <= hi < n:
+            raise BriefError(f"{s.name} serves levels {lo}–{hi}, the brief has levels 0–{n - 1}")
+        if s.wishes.get("level", lo) != lo:
+            raise BriefError(f"{s.name} asks for level {s.wishes['level']} but serves levels {lo}–{hi}")
+        if self.level_height is None:
+            if hi > lo:
+                raise BriefError(f"{s.name} spans several levels, so the brief needs a level_height")
+            return s
+        return replace(s, h=round((hi - lo + 1) * self.level_height, 3))
 
     @property
     def by_name(self) -> dict[str, Space]:
@@ -173,6 +209,11 @@ class Brief:
     def marked_door_pairs(self) -> set[frozenset[str]]:
         return {frozenset(p) for p in self.door_pairs}
 
+    @property
+    def access(self) -> str:
+        """`corridor` (every room has a door to a corridor) or `graph` (doors follow the contacts, M30)."""
+        return str((self.circulation or {}).get("access") or "corridor")
+
     # --- serialisation -----------------------------------------------------
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Brief":
@@ -192,8 +233,9 @@ class Brief:
             spaces.append(Space(name=str(s["name"]), w=float(s["w"]), l=float(s["l"]), h=float(s["h"]),
                                 program=s.get("program", "room"), tol=tol, wishes=dict(s.get("wishes", {}) or {}),
                                 serves=(int(serves[0]), int(serves[1])) if serves is not None else None,
-                                tags=tags, affinities=affs))
-        contacts, door_pairs = [], []
+                                tags=tags, affinities=affs, covered=bool(s.get("covered", True)),
+                                through=bool(s["through"]) if s.get("through") is not None else None))
+        contacts, door_pairs, no_doors = [], [], []
         for c in d.get("contacts", []):
             if len(c) not in (2, 3):
                 raise BriefError(f"contact {c!r} must be [a, b] or [a, b, {{door: true}}]")
@@ -201,13 +243,16 @@ class Brief:
             contacts.append((a, b))
             if len(c) == 3 and isinstance(c[2], dict) and c[2].get("door"):
                 door_pairs.append((a, b))
+            elif len(c) == 3 and isinstance(c[2], dict) and c[2].get("door") is False:
+                no_doors.append((a, b))
         return cls(name=str(d.get("name", "brief")), spaces=spaces, contacts=contacts,
                    envelope=d.get("envelope"), levels=d.get("levels"), level_height=d.get("level_height"),
                    circulation=d.get("circulation"), door_pairs=door_pairs, expanded=bool(d.get("expanded", False)),
                    affinities=[dict(a) if isinstance(a, dict) else a for a in (d.get("affinities") or [])],
                    site=dict(d["site"]) if isinstance(d.get("site"), dict) else d.get("site"),
                    paths=[dict(p) if isinstance(p, dict) else p for p in (d.get("paths") or [])],
-                   void=dict(d["void"]) if isinstance(d.get("void"), dict) else d.get("void"))
+                   void=dict(d["void"]) if isinstance(d.get("void"), dict) else d.get("void"),
+                   no_doors=no_doors, grow=d.get("grow"), order_variants=d.get("order_variants", 1))
 
     @classmethod
     def from_path(cls, path: str | Path) -> "Brief":
@@ -238,6 +283,13 @@ class Brief:
             d["void"] = dict(self.void) if isinstance(self.void, dict) else self.void
         if self.expanded:
             d["expanded"] = True
+        if self.no_doors:
+            closed = {frozenset(p) for p in self.no_doors}
+            d["contacts"] = [[*c, {"door": False}] if frozenset(c[:2]) in closed else c for c in d["contacts"]]
+        if self.grow is not None:
+            d["grow"] = self.grow
+        if self.order_variants != 1:
+            d["order_variants"] = self.order_variants
         return d
 
     def to_yaml(self) -> str:
@@ -272,6 +324,8 @@ def generated_names(brief: "Brief") -> list[str]:
             out += [nm for nm in corridor_names(brief, k) if nm != f"corridor_{k}"]
     for key in ("stairs", "lifts"):
         out += [str(item["name"]) for item in (circ.get(key) or []) if "name" in item]
+    from .network import node_names  # lazy: network imports this module
+    out += node_names(brief)
     return out
 
 

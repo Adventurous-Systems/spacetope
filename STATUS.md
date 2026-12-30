@@ -1,6 +1,6 @@
 # spacetope — status
 
-**Date:** 2026-12-21 (§2.8 added; the rest as of 2026-10-24) · **Branch:** `main` (M0–M17 and the relicensing merged) · **Next:** §2.8, then §2
+**Date:** 2026-12-30 (table and Wave 1 note; §2 as of 2026-12-21) · **Branch:** `m31-networks` on `python-312` (Waves 0 and 1, pushed, not merged into `main`) · **Next:** M31 C3–C7 and D in `docs/INTEGRATED_PLAN_M30-M38.md`
 
 Turn an architect's list of spaces into candidate non-manifold cell complexes, verify them, score them, and
 offer the architect a choice. Full context in `docs/PLAN.md`; that file's §0 explains the idea in plain words
@@ -31,6 +31,7 @@ the engine.
 | M12 | Rectangular-dual generator | done | 8 |
 | M13 | Z3 cross-check | done | 4 |
 | M14 | topologicpy 0.9.71 | done | 5 |
+| PLAN0 | topologicpy 0.9.97 on PythonOCC (`docs/PLAN0.md`) | done 2026-12-29; M19's and M30's failing tests, older than the move, repaired the same day | 577 pass on the new environment |
 | M15a | Beam on tight corridors | done | 17 (with b, c) |
 | M15b | Chained (L, U) corridors | done with `cpsat` | ” |
 | M15c | Gap-closing pass | **measured and dropped**: nothing to close | ” |
@@ -44,6 +45,15 @@ the engine.
 | M27 | Field briefs: site outline, paths, relaxation, stack-up, options per aspect (`field.py`) | done | 10 |
 | M28 | Live field canvas and `/api/field/*` | done | 4 browser tests |
 | M29 | Bodies on springs in a 3D void: storey cells, free-cell sketch (`volume.py`), `volume` canvas mode | done | 19, and 4 browser tests |
+| M18a | Versioned contract, exit codes, schemas | done; exit codes adopted and the Linux job green 2026-12-30; `v0.18.0` is not tagged | 35 |
+| M43 | Tall rooms and site coverage | done | 23 |
+| M30 A, B | Door-graph access, ways of growing | done; part C open | with M30 |
+| M31 | Circulation networks, doors and openings | **in progress**: C1, C2, A and B built (door look-ahead, six kinds of network); next C3–C7 and D (door widths and positions, windows, graded scores) | 51 so far |
+| F4 | Wishes written as sentences in the brief editor | done | 13, and browser tests |
+| Graph layer | Classes, scores and analysis on TGraph; the assembly graph stays on networkx | done | 105 |
+
+**2026-12-30, Wave 1 closed:** 791 tests collected without M6, 423 of them fast (about 2 minutes); all pass, and so do
+the browser tests, mocked and against the live API. The counts and dates below are older.
 
 **430 tests** collected in total, 176 of them fast (2026-11-15, after M21). Every gate was rerun green after M20; after M21 the fast suite and the M1, M5, M7, M10, M19, M20 and M21 gates were rerun green. All green as of 2026-10-04 on topologicpy 0.9.71; on 2026-11-15
 M19 added 66 (35 fast unit tests, 31 in the gate), and the fast suite and the M1, M3, M7, M8, M10, M11, M15 and M17
@@ -338,7 +348,11 @@ designed and versioned first, and changes before anything is built on a new form
    acceptable on the server?
 4. **Releases:** a tag at every green gate, or a slower cadence?
 
-### 2.6 Variant plan: the PythonOCC backend (recorded 2026-10-24, not adopted)
+### 2.6 Variant plan: the PythonOCC backend (recorded 2026-10-24, adopted 2026-12-29 through `docs/PLAN0.md`)
+
+> **Superseded.** spacetope now runs on topologicpy 0.9.97, whose only backend is PythonOCC, on Python 3.12. The text
+> below is the record of the 2026-10 trial on topologicpy 0.9.71 with `pythonocc-core` 7.9.3; its advice to stay on
+> `topologic_core` and its version numbers no longer apply.
 
 **Decision for now: stay on `topologic_core` 8.0.0.** This variant is kept so the switch can be made quickly when
 it is chosen. It would replace the "Rust core first" route for the kernel question (§7) and settle M22's backend
@@ -573,7 +587,7 @@ first when work resumes:
   `gate_choose`.
 - **Size.** About 20–23 weeks on one track, 15–17 on the critical path, plus about 4 weeks for §10 and §11. These
   are plan estimates, not measurements.
-- **First step when work resumes:** Wave 0 (plan §4): stack the branches, re-run the M30 prototype and the M31
+- **First step (done 2026-12-29; Wave 1 closed 2026-12-30):** Wave 0 (plan §4): stack the branches, re-run the M30 prototype and the M31
   measured table, add `row_id` and `ROW_SCHEMA.md`, build the tier-0 corpus cache, measure the M31 D2/D3 baseline.
 - **Open decisions for the architect:** the plan's §9, twelve items (a possible fourth proposal "M32", the
   numbering, the base branch, ranking and selection, door and egress values, room lists, transformer tokens,
@@ -622,6 +636,9 @@ Numbers are from seed 0 unless stated. Every claim here has a decisions row in `
   column in the scoreboard and a plan letter on each option card.
 - **topologicpy 0.9.71 changed a failure mode.** A failed merge now returns an empty complex, not `None`, and a
   sub-millimetre gap no longer heals. `realise` treats a complex without cells as a failed build on any version.
+- **topologicpy 0.9.97 on PythonOCC changed it again (PLAN0, 2026-12-29).** `tolerance` is a healing distance that
+  moves faces, a failed merge is `None` again, `ByCells` drops cell dictionaries and `topologicpy.Graph` is gone.
+  spacetope merges at one micron (`realise.MERGE_TOLERANCE`). Options are identical to 0.9.71 and build 2.5 to 4 times faster.
 - **Z3 agrees with CP-SAT.** On small briefs both enumerate identical sets of wall assignments (16 of 16, 64 of
   64) and both call the contradictory brief impossible, so the M10–M12 changes to the solver model neither
   removed nor invented arrangements.
@@ -675,15 +692,13 @@ Since 2026-10-16 spacetope is **dual-licensed: AGPL-3.0-or-later, or a commercia
 **Adventurous Systems** (`COMMERCIAL.md`). Versions up to `c419c33` were Apache-2.0 and stay so for whoever has
 them. Adventurous Systems holds the copyright (by written assignment from the author, who held it personally
 until then) and the CLA lets contributions be relicensed, so Adventurous Systems can use spacetope in a closed
-product (AFlow) regardless of the public licence. topologicpy 0.9.71 is LGPL-3.0-or-later and is imported, not copied or modified, which suits
+product (AFlow) regardless of the public licence. topologicpy 0.9.97 is LGPL-3.0-or-later and is imported, not copied or modified, which suits
 both licences. `NOTICE` carries the detail.
 
-One obligation is open, and it now limits the commercial side only. `topologic_core`, the binary geometry kernel, declares no licence in its metadata and
-its upstream source is AGPL-3.0, and it is an in-process C extension. **A Rust core owned by this project is in
-development to replace it.** Meanwhile topologicpy 0.9.71 prefers a PythonOCC backend and falls back to this
-kernel only because `pythonocc-core` (LGPL-3.0) is not installed, so that may be a faster route; it is untested
-and would need the same verify-everything treatment as a version bump. The AGPL release may carry the binary;
-a closed build or a commercial licensee may not, until one of the two lands.
+The kernel obligation is closed since 2026-12-29 (`docs/PLAN0.md`). `topologic_core`, AGPL-3.0 upstream, is no
+longer used: topologicpy 0.9.97 runs on `pythonocc-core` (LGPL-3.0-or-later) over OCCT (LGPL-2.1-only), both
+imported and not modified. What remains is a licence review of the whole conda environment before any
+redistribution of it. **A Rust core owned by this project is still in development.**
 
 ## 8. Running it
 
@@ -698,9 +713,9 @@ python bench.py --out bench/scoreboard.csv # the scoreboard
 Run the slow gates **one marker at a time**. A batched run of all of them was killed for low memory on this
 machine on 2026-09-20.
 
-**Stack**: Python 3.11.9 in `.venv`, `topologicpy==0.9.71` (LGPL-3.0-or-later) with `topologic_core==8.0.0`,
-ortools, networkx, shapely; `z3-solver` as a development dependency. The environment from before the 0.9.71 bump
-is recorded in `docs/experiments/2026-09-20_pip_freeze_before_m14.txt` if a rollback is ever needed.
+**Stack**: Python 3.12 from conda-forge in `.venv-occ`, `topologicpy==0.9.97` (LGPL-3.0-or-later) on
+`pythonocc-core` 8.0.1, ortools, networkx, shapely; `z3-solver` as a development dependency. The old `.venv`
+(0.9.71 with `topologic_core`) is the rollback, recorded in `docs/experiments/2026-12-28_pip_freeze_before_plan0.txt`.
 
 ---
 

@@ -27,7 +27,7 @@ from . import affinity as _aff
 from . import layout as _layout
 from .brief import Brief, CIRCULATION
 from .layout import Layout, Prism, Table, conform, rings_of
-from .realise import KERNEL_RETRIES, RealiseError
+from .realise import KERNEL_RETRIES, MERGE_TOLERANCE, RealiseError
 
 CHECKS = ("complete", "no_overlaps", "built", "cell_count", "no_slivers", "contacts", "dictionaries", "reach", "affinities")
 MIN_CONTACT_MM2 = 10_000.0   # 0.01 m²: below this the measure does not insist that the kernel finds a face
@@ -137,7 +137,7 @@ def realise_layout(brief: Brief, layout: Layout) -> RealisedLayout:
         selectors.append(sel)
     if not cells:
         raise RealiseError("nothing to build")
-    cc = cells[0] if len(cells) == 1 else CellComplex.ByCells(cells, silent=True)
+    cc = cells[0] if len(cells) == 1 else CellComplex.ByCells(cells, tolerance=MERGE_TOLERANCE, silent=True)
     if cc is None or (len(cells) > 1 and not (Topology.Cells(cc) or [])):
         raise RealiseError("CellComplex.ByCells built nothing (gaps or disjoint cells)")
     if Topology.IsInstance(cc, "CellComplex"):

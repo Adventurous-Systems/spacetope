@@ -3,6 +3,7 @@ Geometry work runs in a thread (topologicpy holds the GIL but must not block the
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import threading
 import time
@@ -15,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from spacetope import affinity
 from spacetope.brief import Brief, BriefError
 from spacetope.circulation import BriefInvalid, prepare
 from spacetope.io.brep import save as save_brep
@@ -34,6 +36,7 @@ app.mount("/static", StaticFiles(directory=str(OUT)), name="static")
 
 BRIEFS: dict[str, Brief] = {}
 JOBS: dict[str, dict[str, Any]] = {}
+MAX_BRIEFS = 1000   # the canvas posts a brief with wishes while it is being written, so the oldest ones go
 _lock = threading.Lock()
 
 
@@ -128,6 +131,23 @@ def fixture(name: str) -> dict:
     return Brief.from_path(p).to_dict()
 
 
+def _where(brief: Brief, problems: list) -> list[dict]:
+    """The problems as dicts; one about a written affinity or the site also says `where` it is, so the canvas can show it
+    beside that wish: {space: index or None for the brief's own list, index: position}, or {site: true}. Each entry is
+    validated alone and its messages are looked up, so the engine's wording is never parsed."""
+    at: dict[tuple[str, str], list[dict]] = {}
+    bare = [dataclasses.replace(s, affinities=()) for s in brief.spaces]
+    written = [(i, k, e) for i, s in enumerate(brief.spaces) for k, e in enumerate(s.affinities)]
+    for i, k, e in written + [(None, k, e) for k, e in enumerate(brief.affinities)]:
+        spaces = [dataclasses.replace(s, affinities=(e,)) if j == i else s for j, s in enumerate(bare)]
+        alone = dataclasses.replace(brief, spaces=spaces, affinities=[e] if i is None else [])
+        for p in affinity.validate(alone):
+            at.setdefault((p.code, p.message), []).append({"space": i, "index": k})
+    for p in affinity.validate_site(brief):
+        at.setdefault((p.code, p.message), []).append({"site": True})
+    return [{**p.to_dict(), **({"where": at[p.code, p.message]} if (p.code, p.message) in at else {})} for p in problems]
+
+
 @app.post("/api/brief")
 def post_brief(body: dict) -> dict:
     try:
@@ -136,12 +156,16 @@ def post_brief(body: dict) -> dict:
         raise HTTPException(422, {"message": f"invalid brief: {e}", "problems": [{"code": "parse", "message": str(e), "severity": "error"}]})
     # M7: every brief is validated before it is stored; circulation sections are expanded into concrete spaces.
     try:
-        b, warn = prepare(b)
+        ready, warn = prepare(b)
     except BriefInvalid as e:
-        raise HTTPException(422, {"message": "invalid brief", "problems": [p.to_dict() for p in e.problems]})
-    warnings = [w.to_dict() for w in warn]
+        raise HTTPException(422, {"message": "invalid brief", "problems": _where(b, e.problems)})
+    warnings = _where(b, warn)
+    b = ready
     bid = uuid.uuid4().hex[:12]
-    BRIEFS[bid] = b
+    with _lock:
+        BRIEFS[bid] = b
+        while len(BRIEFS) > MAX_BRIEFS:
+            BRIEFS.pop(next(iter(BRIEFS)))
     return {"brief_id": bid, "brief": b.to_dict(), "compact": body, "warnings": warnings}
 
 

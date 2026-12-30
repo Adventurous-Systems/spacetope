@@ -38,9 +38,9 @@ def fixtures():
             yield p.stem, brief
 
 
-def row(name: str, brief, seed: int) -> dict:
+def row(name: str, brief, seed: int, params: dict | None = None) -> dict:
     kw = SLOW.get(name, {"build": "all"})
-    options, _, _ = generate(GENERATORS["beam"], brief, seed, None, "beam", **kw)
+    options, _, _ = generate(GENERATORS["beam"], brief, seed, params, "beam", **kw)
     ver = [o for o in options if o.ok]
     an = [o.analysis["affinity"] for o in ver if "affinity" in o.analysis]
     n = lambda k, f: sum(a[k][f] for a in an)

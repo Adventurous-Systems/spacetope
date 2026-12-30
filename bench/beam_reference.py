@@ -29,9 +29,9 @@ def placement_hash(placements) -> str:
     return hashlib.sha256(canonical(placements).encode()).hexdigest()
 
 
-def beam_reference(path: Path, seed: int = 0) -> dict:
+def beam_reference(path: Path, seed: int = 0, params: dict | None = None) -> dict:
     brief, _ = prepare(load(path))
-    pls = GENERATORS["beam"](brief, None, seed)
+    pls = GENERATORS["beam"](brief, params, seed)
     return {"sha256": placement_hash(pls), "placements": len(pls)}
 
 

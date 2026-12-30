@@ -1,0 +1,60 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "spacetope/contract/1/placement.schema.json",
+ "title": "spacetope placement",
+ "description": "One integer-millimetre box per space of the expanded brief.",
+ "type": "object",
+ "required": [
+  "brief",
+  "boxes"
+ ],
+ "properties": {
+  "brief": {
+   "type": "string"
+  },
+  "boxes": {
+   "type": "object",
+   "minProperties": 1,
+   "additionalProperties": {
+    "$ref": "#/$defs/box"
+   }
+  }
+ },
+ "$defs": {
+  "box": {
+   "type": "object",
+   "required": [
+    "x",
+    "y",
+    "z",
+    "w",
+    "l",
+    "h"
+   ],
+   "description": "integer millimetres; x, y, z is the lower corner",
+   "properties": {
+    "x": {
+     "type": "integer"
+    },
+    "y": {
+     "type": "integer"
+    },
+    "z": {
+     "type": "integer"
+    },
+    "w": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "l": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "h": {
+     "type": "integer",
+     "minimum": 1
+    }
+   }
+  }
+ }
+}

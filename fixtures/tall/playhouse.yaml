@@ -1,0 +1,27 @@
+# A small playhouse: one hall three storeys high, rooms on three levels beside it, an open court, and a limit on the
+# ground the building may cover (PLAN M43). `serves` works for any space but a corridor; h then follows from the levels.
+name: playhouse
+levels: 3
+level_height: 3.5
+envelope: {w: 24, l: 20, h: 10.5}
+site: {coverage_max: 230}
+circulation:
+  corridor: {w: 2.0, l: 11}
+  stairs:
+    - {name: stair, w: 3, l: 5}
+  lifts:
+    - {name: lift, w: 2.5, l: 2.5}
+spaces:
+  - {name: hall, w: 9, l: 12, serves: [0, 2], tags: [public]}
+  - {name: court, w: 4, l: 4, program: void, tol: 0.1, covered: false, wishes: {level: 0}}
+  - {name: foyer, w: 6, l: 5, wishes: {level: 0}, tags: [public]}
+  - {name: box_office, w: 3, l: 3, wishes: {level: 0}, tags: [public]}
+  - {name: rehearsal, w: 6, l: 5, wishes: {level: 1}}
+  - {name: dressing_a, w: 4, l: 3, wishes: {level: 1}}
+  - {name: dressing_b, w: 4, l: 3, wishes: {level: 1}}
+  - {name: office, w: 5, l: 4, wishes: {level: 2}}
+  - {name: control_room, w: 4, l: 3, wishes: {level: 2}}
+contacts:
+  - [hall, foyer]
+  - [court, foyer]
+  - [control_room, hall]
