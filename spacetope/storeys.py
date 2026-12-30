@@ -35,6 +35,9 @@ class VolumeInvalid(ValueError):
         self.problems = problems
         super().__init__("; ".join(p.message for p in problems))
 
+    def __reduce__(self):               # an error raised in a worker comes back whole
+        return type(self), (self.problems,)
+
 
 # ----------------------------------------------------------------------------- the void and its paths
 

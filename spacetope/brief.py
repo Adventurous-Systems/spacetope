@@ -158,6 +158,7 @@ class Brief:
     paths: list[dict] = field(default_factory=list)  # routes through the site, as written; read by `storeys`
     void: dict | None = None  # {blocks: [{boundary: [[x, y], ...], levels: [from, to]}]}: the volume to fill (M29)
     groups: list[dict] = field(default_factory=list)  # departments, as written; read by `groups.expand` (M49 C)
+    walls: str = "square"  # or `follow`: the walls of a volume take the directions of its site (M49 E)
     sets: list[dict] = field(default_factory=list)  # sets of spaces, as written; read by `sets.read` (M49 J)
     expanded: bool = False  # True once circulation has been expanded into concrete spaces
     no_doors: list[tuple[str, str]] = field(default_factory=list)  # contacts marked {door: false} (M30)
@@ -278,6 +279,7 @@ class Brief:
                    paths=[dict(p) if isinstance(p, dict) else p for p in (d.get("paths") or [])],
                    void=dict(d["void"]) if isinstance(d.get("void"), dict) else d.get("void"),
                    groups=[dict(g) if isinstance(g, dict) else g for g in (d.get("groups") or [])],
+                   walls=str(d.get("walls") or "square"),
                    sets=[dict(g) if isinstance(g, dict) else g for g in (d.get("sets") or [])],
                    no_doors=no_doors, grow=d.get("grow"), order_variants=d.get("order_variants", 1))
 
@@ -310,6 +312,8 @@ class Brief:
             d["void"] = dict(self.void) if isinstance(self.void, dict) else self.void
         if self.groups:
             d["groups"] = [dict(g) if isinstance(g, dict) else g for g in self.groups]
+        if self.walls != "square":
+            d["walls"] = self.walls
         if self.sets:
             d["sets"] = [dict(g) if isinstance(g, dict) else g for g in self.sets]
         if self.expanded:

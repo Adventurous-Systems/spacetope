@@ -1,0 +1,21 @@
+# A site with no right angle. `walls: follow` lets the walls take the directions of its four edges. Two sets share a space; light is loose.
+name: splayed
+level_height: 3.2
+walls: follow
+void:
+  blocks:
+    - {boundary: [[0, 0], [30, 2], [27, 21], [3, 16]], levels: [0, 0]}
+spaces:
+  - {name: a1, area: 36, tags: [light], affinities: [{exterior: true, strength: should}]}
+  - {name: a2, area: 24}
+  - {name: ab, area: 40}
+  - {name: b1, area: 28}
+  - {name: b2, area: 30, tags: [light], affinities: [{exterior: true, strength: should}]}
+  - {name: c1, area: 44}
+  - {name: c2, area: 18}
+  - {name: c3, area: 22, tags: [light], affinities: [{exterior: true, strength: should}]}
+  - {name: c4, area: 26}
+  - {name: c5, area: 16}
+sets:
+  - {name: A, spaces: [a1, a2, ab], cohesion: whole}
+  - {name: B, spaces: [b1, b2, ab], cohesion: whole}

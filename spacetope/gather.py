@@ -11,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 
 import networkx as nx
+import numpy as np
 import shapely
 from shapely.geometry import Polygon
 
@@ -22,6 +23,7 @@ from . import storeys as _st
 from . import volume as _vol
 from .brief import Brief, Space
 from .circulation import Problem, door_spec
+from .frame import angles, frame_of, squared, why_not
 from .groups import AREA_BAND, default_min_width
 from .layout import Layout, Prism
 from .slide import slide
@@ -72,6 +74,10 @@ def validate(brief: Brief) -> tuple[list, list[Problem]]:
     out = [] if brief.void else [Problem("void", "a brief of sets needs a void: the outline each storey may have at most")]
     if not any(s.program == "room" for s in brief.spaces):
         out.append(Problem("empty", "the brief has no rooms"))
+    if brief.walls not in ("square", "follow"):
+        out.append(Problem("walls", f"walls is square or follow, not {brief.walls}"))
+    elif brief.walls == "follow" and brief.void and (why := why_not(brief)):
+        out.append(Problem("walls", f"the walls stay square: {why}", "warning"))
     if brief.groups:
         out.append(Problem("sets_groups", "a brief has sets or groups, not both: groups are the wing template"))
     out += [p for p in _st.validate(brief) if p.code == "path"] + _aff.validate_site(brief) + _aff.validate(brief)
@@ -122,16 +128,26 @@ def _width(s: Space) -> float:
 
 def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Start | None = None) -> tuple[Layout, list[Space], float, int]:
     """One search, as a layout: the rooms, the circulation of every storey, the shafts."""
+    f = frame_of(brief)                 # the search and the sliding see a rectangle; the result is laid on the site at the end
+    site, tight = brief, 1.0
+    if f:
+        brief, tight = squared(brief, f), f.tightest
+        start = _start(brief, sets, 1000 * seed + i)
+        lat = start.lat
+        lat.area = [f.area(_pt._rect(lat.xs[x], lat.ys[y], lat.xs[x + 1], lat.ys[y + 1])) / 1e6 for y in range(lat.ny) for x in range(lat.nx)]
+        shafts = start.shafts
+        start.shafts = [(name, prog, sw / tight, sl / tight) for name, prog, sw, sl in start.shafts]
     start = start or _start(brief, sets, 1000 * seed + i)
+    asked = shafts if f else start.shafts
     n = start.lat.n
     moves = steps * sum(sum(g) for g in start.lat.ground)
     p = _pt.search(brief, sets, start, 1000 * seed + i, moves)
     spec = door_spec(brief)
-    door = 1000 * (spec["room"]["w"] + 2 * spec["jamb"]) + 20
+    door = (1000 * (spec["room"]["w"] + 2 * spec["jamb"]) + 20) / tight
     clear = 1000 * _clear(brief)
     width = [0.0] * p.N
     for r in p.rooms:
-        width[p.ids[r.name]] = 1000 * r.width + 20
+        width[p.ids[r.name]] = (1000 * r.width + 20) / tight
     need = [(p.ids[a], p.ids[b]) for a, b in brief.contacts if a in p.ids and b in p.ids]
     for t in p.terms:                   # what the plan has, the walls keep: doors, the way in, a wall for a window
         if t.owed == 0 and t.how in ("side", "dir"):
@@ -139,17 +155,19 @@ def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Sta
             if pair not in need:
                 need.append(pair)
     H = to_mm(brief.level_height or max(s.h for s in brief.spaces))
-    w = slide(p, clear, door, need, width)
+    w = slide(p, clear / tight, door, need, width, f, {p.ids[name]: (1000 * sw, 1000 * sl) for name, _, sw, sl in asked})
 
     def lay_of(polygon) -> Layout:
         return {p.names[a]: Prism(polygon(a), p.level[a] * H, (p.level[a] + p.tall[a]) * H) for a in range(1, p.N) if p.cells[a]}
     lay = lay_of(w.polygon)
+    if f:
+        lay, brief = {name: f.prism(q) for name, q in lay.items()}, site
     spaces = [s if s.name not in p.ids else replace(s, wishes={**s.wishes, "level": p.level[p.ids[s.name]]}) for s in brief.spaces if not s.is_circulation]
     for k in range(n):
         q = lay.get(f"circulation_{k}")
         if q is not None:
             spaces.append(Space(f"circulation_{k}", w=clear / 1000, l=round(q.area / 1000 / clear, 3), h=H / 1000, program="corridor", wishes={"level": k, "generated": True}))
-    for name, prog, sw, sl in start.shafts:
+    for name, prog, sw, sl in asked:
         spaces.append(Space(name, w=sw, l=sl, h=H * p.tall[p.ids[name]] / 1000, program=prog,
                             serves=(p.level[p.ids[name]], p.level[p.ids[name]] + p.tall[p.ids[name]] - 1), wishes={"generated": True}))
     return lay, spaces, p.bill, moves
@@ -159,7 +177,7 @@ def _tidy(brief: Brief, spaces: list[Space], n: int, H: float) -> Brief:
     """The brief of a finished building: circulation is written out, a drawn path has become circulation, so nothing names it any more."""
     names = {s.name for s in spaces}
     keep = [c for c in brief.contacts if c[0] in names and c[1] in names]
-    return Brief(name=brief.name, spaces=spaces, contacts=keep, door_pairs=[d for d in brief.door_pairs if d in keep], levels=n, level_height=H, site=brief.site,
+    return Brief(name=brief.name, spaces=spaces, contacts=keep, door_pairs=[d for d in brief.door_pairs if d in keep], levels=n, level_height=H, site=brief.site, walls=brief.walls,
                  affinities=brief.affinities, void=brief.void, sets=brief.sets or [{"name": s.name, "any": [s.name]} for s in _sets.read(brief)[0]], expanded=True,
                  circulation={"found": True, **{k: v for k, v in (brief.circulation or {}).items() if k == "doors"}})     # `Table.walk` reads doors by it
 
@@ -237,11 +255,36 @@ def checks(b: Building, t) -> dict[str, tuple[bool, str]]:
     cut = [n for n in circ if circ[0] not in walk or not nx.has_path(walk, n, circ[0])]
     out["circulation"] = (not cut, f"cut off: {some(cut)}" if cut else "one connected way through the building")
     out["sets"] = _sets.check(_sets.report(brief, b.sets, t))
+    if frame_of(brief):                         # what a square plan has by itself
+        askew = [s.name for s in brief.spaces if s.is_vertical and not _holds(L[s.name].poly, to_mm(s.w), to_mm(s.l))]
+        out["shafts"] = (not askew, f"no rectangle of the size asked fits into {some(askew)}" if askew else "every stair and lift holds its rectangle")
+        sharp = sorted((min(angles(_straight(q.poly))), name) for name, q in L.items())
+        out["corners"] = (sharp[0][0] >= 59.5, f"the sharpest corner has {sharp[0][0]:.0f} degrees ({sharp[0][1]})")
     grounds = {k: shapely.affinity.scale(g, 1000, 1000, origin=(0, 0)) for k, g in b.grounds.items()}
     H = to_mm(b.H)
     out_of = [n for n, q in L.items() for k in range(q.z0 // H, (q.z1 - 1) // H + 1) if q.poly.difference(grounds[k].buffer(2)).area > 100]
     out["inside_void"] = (not out_of, some(sorted(set(out_of))) or "ok")
     return out
+
+
+def _straight(p: Polygon) -> list:
+    from .frame import _corners
+    return _corners(shapely.simplify(p, 2.0))
+
+
+def _holds(p: Polygon, w: int, l: int) -> bool:
+    """Does a rectangle of w by l fit into p, along one of its sides?"""
+    from shapely import affinity as turn
+    ring = _straight(p)
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+        q = turn.rotate(p, -np.degrees(np.arctan2(y1 - y0, x1 - x0)), origin=(0, 0)).buffer(5, join_style="mitre")
+        for a, b in ((w, l), (l, w)):
+            free = q                            # where the lower left corner may stand: the shape less what each other corner forbids
+            for dx, dy in ((a, 0), (0, b), (a, b)):
+                free = free.intersection(turn.translate(q, -dx, -dy))
+            if not free.is_empty:
+                return True
+    return False
 
 
 def _narrow(b: Building) -> float:

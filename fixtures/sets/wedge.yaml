@@ -1,0 +1,25 @@
+# A tapering site over three storeys, the top one shorter. One whole set climbs beside the stair.
+name: wedge
+level_height: 3.3
+walls: follow
+void:
+  blocks:
+    - {boundary: [[0, 0], [28, -3], [28, 17], [0, 13]], levels: [0, 1]}
+    - {boundary: [[0, 0], [14, -1.5], [14, 15], [0, 13]], levels: [2, 2]}
+spaces:
+  - {name: hall, area: 70, affinities: [{ground: true, strength: must}]}
+  - {name: v1, area: 30}
+  - {name: v2, area: 34}
+  - {name: v3, area: 26}
+  - {name: v4, area: 40}
+  - {name: w1, area: 45}
+  - {name: w2, area: 38}
+  - {name: w3, area: 24}
+  - {name: w4, area: 28}
+  - {name: w5, area: 32}
+  - {name: w6, area: 20}
+  - {name: roof, area: 50, affinities: [{top: true, strength: must}]}
+contacts:
+  - [w3, w4]
+sets:
+  - {name: V, spaces: [v1, v2, v3, v4, roof], cohesion: whole}

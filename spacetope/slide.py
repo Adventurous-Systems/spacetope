@@ -23,6 +23,7 @@ from .partition import AIR, Plan
 STEP = 10               # mm, what a wall is rounded to
 GAP = 900               # mm, the least between two walls when nothing asks for more
 KEEP = 300              # mm of shared wall that is never given up
+SHAFT = 15.0            # a m2 of stair or lift more than it needs: dear, but no reason to miss an area or a width
 NEARLY = 0.05           # off its area by this share, a space is nearly right
 ROUNDS = 10
 
@@ -32,6 +33,8 @@ class Walls:
 
     def __init__(self, p: Plan):
         self.p = p
+        self.shaft: dict[int, tuple[float, float]] = {}     # the least size of a stair or lift in x and y, in mm
+        self.want = list(p.want)                    # m2 as drawn here; `slide` changes it when the site stretches the plan
         lat = p.lat
         self.v: list[list[float]] = [[], []]
         self.fixed: list[dict[int, tuple[float, float]]] = [{}, {}]
@@ -223,7 +226,7 @@ class Walls:
                     now = v[q[2]] - v[r[2]]
                     want = clear if 0 < a < p.first_shaft else float(GAP) if a == AIR else min(width[a], max(now, GAP))
                     if p.first_shaft <= a < p.first_room:
-                        want = now
+                        want = self.shaft.get(a, (now, now))[ax]
                     key = (q[2], r[2])
                     long = max(b - a0 for a0, b in hit)
                     if a >= p.first_room and min(now, long) > widest.get(a, (0.0, key))[0]:
@@ -266,7 +269,7 @@ class Walls:
                     if corner[ax] == c2[ax]:        # an edge along this wall: x·dy for the walls at an x, -y·dx for those at a y
                         d = o[c2[1 - ax]] - o[corner[1 - ax]]
                         coef[corner[ax]] = coef.get(corner[ax], 0.0) + (d if ax == 0 else -d)
-            want = p.want[a] * 1e6
+            want = self.want[a] * 1e6
             for sign in (1.0, -1.0):
                 r = len(rhs)
                 for w, d in coef.items():
@@ -288,12 +291,13 @@ class Walls:
         cost[n + ns:nv] = 100.0 if first else 400.0
         cost[n + ns + len(spaces):nv] *= 6.0       # one space far off is worse than several a little
         for a in range(1, p.first_room):
+            price = 0.15 if a < p.first_shaft else SHAFT
             for ring in self.rings.get(a, []):
                 for q, corner in enumerate(ring):
                     c2 = ring[(q + 1) % len(ring)]
                     if corner[ax] == c2[ax]:
                         d = o[c2[1 - ax]] - o[corner[1 - ax]]
-                        cost[corner[ax]] += 0.15 * (d if ax == 0 else -d) / 1e6
+                        cost[corner[ax]] += price * (d if ax == 0 else -d) / 1e6
         cost[nv:] = 1e-5
         eq = coo_matrix((np.concatenate([np.ones(n), -np.ones(n), np.ones(n)]), (np.tile(np.arange(n), 3), np.concatenate([np.arange(n), nv + np.arange(n), nv + n + np.arange(n)]))),
                         shape=(n, nv + 2 * n))
@@ -308,7 +312,7 @@ class Walls:
         """The mean difference from the area asked, as a share."""
         p = self.p
         rs = [a for a in range(p.first_room, p.N) if p.cells[a]]
-        return sum(abs(self.polygon(a).area / 1e6 - p.want[a]) / p.want[a] for a in rs) / max(1, len(rs))
+        return sum(abs(self.polygon(a).area / 1e6 - self.want[a]) / self.want[a] for a in rs) / max(1, len(rs))
 
     def settle(self) -> None:
         """Whole centimetres; an edge of the void stays where the void has it."""
@@ -318,13 +322,24 @@ class Walls:
                 self.v[ax][w] = float(min(hi, max(lo, round(q / STEP) * STEP)))
 
 
-def slide(p: Plan, clear: float, door: float, need: list[tuple[int, int]], width: list[float]) -> Walls:
-    """The walls of a plan, moved until the areas are right. Lengths in millimetres."""
+def slide(p: Plan, clear: float, door: float, need: list[tuple[int, int]], width: list[float], frame=None, shafts: dict[int, tuple[float, float]] | None = None) -> Walls:
+    """The walls of a plan, moved until the areas are right. Lengths in millimetres. `frame`: the plan is drawn in the rectangle of this frame, and
+    the areas have to be right on the site. `shafts`: the sides of every stair and lift, which stands on whole units but needs no more than these."""
     w = Walls(p)
+    for a, sides in (shafts or {}).items():
+        x0, y0, x1, y1 = w.polygon(a).bounds
+        short, long = sorted(sides)
+        sx, sy = (long, short) if x1 - x0 >= y1 - y0 else (short, long)
+        w.shaft[a] = tuple(1000 * v for v in frame.holding(((x0 + x1) / 2000, (y0 + y1) / 2000), sx / 1000, sy / 1000)) if frame else (sx, sy)
     sound = lambda: all(w.polygon(a).is_valid for a in w.rings)  # noqa: E731
     last = w.off()
     for i in range(ROUNDS):
         first = i < 2
+        if frame:
+            for a in range(p.first_room, p.N):
+                if p.cells[a]:
+                    q = w.polygon(a)
+                    w.want[a] = p.want[a] * q.area / frame.area(q)
         held = [list(q) for q in w.v]
         if not (w.move(0, clear, door, need, width, first) and w.move(1, clear, door, need, width, first)) or not sound():
             w.v = held                      # never expected; the plan before this round is a plan

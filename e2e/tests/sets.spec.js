@@ -25,3 +25,20 @@ test('any void brief can be read as sets, and read back', async ({ page }) => {
   await expect(page.getByTestId('body-name').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('volume-error')).toHaveCount(0);
 });
+
+// M49 E: on a site that is not square the walls can take its directions, or stay square.
+test('walls follow a splayed site, and can be made square again', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('mode-volume').click();
+  await page.getByTestId('volume-fixture').selectOption('sets/splayed');
+  await expect(page.getByTestId('set-verdict')).toHaveText('passes', { timeout: 45_000 });
+  await expect(page.getByTestId('walls-follow')).toHaveClass(/primary/);
+  const regular = async () => parseFloat(await page.getByTestId('vscore-regularity').innerText().then((t) => t.match(/[\d.]+$/)[0]));
+  const askew = await regular();
+  await page.getByTestId('walls-square').click();
+  await expect(page.getByTestId('walls-square')).toHaveClass(/primary/);
+  await expect.poll(regular, { timeout: 45_000 }).not.toBe(askew);
+  await expect(page.getByTestId('volume-error')).toHaveCount(0);
+  await page.getByTestId('volume-fixture').selectOption('sets/overlap');
+  await expect(page.getByTestId('walls-follow')).toHaveCount(0);
+});
