@@ -331,11 +331,33 @@ def _volume_groups(brief, args) -> int:
 
 def _volume_sets(brief, args) -> int:
     """M49 J: sets of spaces. `--build` asks topologic for the maximal cells of every set, `--out` writes the rooms and the sets as solids."""
-    from . import gather, storeys
+    from . import gather
+    return _volume_report(args, lambda: (b := gather.build(brief, args.seed, workers=gather.BATCH), gather.describe(b)))
+
+
+def _volume_from(args) -> int:
+    """M49 D: an option `generate --save` wrote, opened as it is, or laid out again from where it stands (`--again`)."""
+    from . import carry, gather
+    from .layout import from_placement
+    stem = str(args.from_option)
+    brief = _load(stem + ".brief.json", prepared=False)
+    if not brief.expanded:              # written by hand; `generate --save` has written the circulation out already
+        brief = _load(stem + ".brief.json")
+    lay = from_placement(_placement(stem + ".placement.json", brief))
+    if not args.again:
+        return _volume_report(args, lambda: carry.opened(brief, lay))
+
+    def run():
+        b = carry.again(brief, lay, args.seed, workers=gather.BATCH)
+        return b, {**gather.describe(b), "kept": carry.kept(lay, b.layout)}
+    return _volume_report(args, run)
+
+
+def _volume_report(args, run) -> int:
+    from . import storeys
     from .viz.plan import write_svg
     try:
-        b = gather.build(brief, args.seed, workers=gather.BATCH)
-        r = gather.describe(b)
+        b, r = run()
         out = {k: v for k, v in r.items() if k not in ("cells", "positions", "ground", "bodies", "springs", "room_levels", "affinity")}
         if args.svg:
             out["svg"] = str(write_svg([r], args.svg))
@@ -359,6 +381,10 @@ def cmd_volume(args) -> int:
     """M29: float a schedule as bodies on springs in a void of stacked blocks, and cut storey cells from them."""
     from . import storeys, volume
     from .tessellate import KINDS
+    if bool(args.brief) == bool(args.from_option):
+        raise ContractError("unsupported", ["give a brief, or an option with --from, and not both"])
+    if args.from_option:
+        return _volume_from(args)
     brief = _load(args.brief, prepared=False)
     kinds = tuple(args.kind.split(",")) if args.kind != "all" else KINDS
     scales = json.loads(args.scales) if args.scales else None
@@ -481,7 +507,9 @@ def main(argv=None) -> int:
     pr.add_argument("--per-brief", type=int, default=None, help="cap the rows kept per brief")
     pr.set_defaults(fn=cmd_programme)
     vo = sub.add_parser("volume", help="float a schedule as bodies on springs in a void and cut storey cells (M29)")
-    vo.add_argument("brief")
+    vo.add_argument("brief", nargs="?")
+    vo.add_argument("--from", dest="from_option", metavar="STEM", help="open an option of `generate --save`: STEM.brief.json and STEM.placement.json")
+    vo.add_argument("--again", action="store_true", help="with --from: lay its spaces out again, beginning from where they stand")
     vo.add_argument("--kind", default="power", help="voronoi, power, slice, grid, hex, a comma list, or all; sets: read every tag as a set (a brief with sets always does)")
     vo.add_argument("--suggest", action="store_true", help="print the sets that contacts and affinities hint at, and stop")
     vo.add_argument("--seed", type=int, default=0)

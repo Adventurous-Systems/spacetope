@@ -14,6 +14,7 @@ const post = async (path, body) => {
 const useVolumeStore = create((set, get) => ({
   fixtures: [],
   brief: null,
+  origin: null,           // an option of rooms opened here: { index, layout, result }; every new arrangement begins from it
   kind: 'power',
   seed: 0,
   result: null,
@@ -33,26 +34,36 @@ const useVolumeStore = create((set, get) => ({
   },
   loadFixture: async (name) => {
     const brief = await (await fetch(`/api/volume/fixtures/${name}`)).json();
-    set({ brief, result: null, pins: [], scales: {}, selected: null, storey: null, sketch: null, error: null });
+    set({ brief, origin: null, result: null, pins: [], scales: {}, selected: null, storey: null, sketch: null, error: null });
     get().solve({ fresh: true });
   },
+  /** An option of rooms, shown as it is. Resolves to false when it could not be opened. */
+  openOption: async (jobId, index) => {
+    try {
+      const { brief, layout, result } = await post('/api/volume/from-option', { job_id: jobId, index });
+      set({ brief: { ...brief, name: `${brief.name} #${index}` }, origin: { index, layout, result }, result, seed: 0, pins: [], scales: {}, selected: null, storey: null,
+            sketch: null, error: null });
+      return true;
+    } catch (e) { set({ error: e.message }); return false; }
+  },
+  backToOption: () => set({ result: get().origin.result, selected: null, storey: null }),
   solve: async ({ fresh = false, positions = null, relax = true } = {}) => {
     const wish = { fresh, positions, relax };
     if (get().busy) { set({ queued: wish }); return; }
-    const { brief, kind, seed, result, pins, scales } = get();
+    const { brief, origin, kind, seed, result, pins, scales } = get();
     if (!brief) return;
     set({ busy: true, error: null });
     try {
       const start = fresh || !Object.keys(result?.positions || {}).length ? positions : positions || result.positions;
-      const out = await post('/api/volume/solve', { brief, kind, seed, relax, positions: start, pins: start ? pins : [], scales });
-      set({ result: out, sketch: null });
+      const out = await post('/api/volume/solve', origin ? { brief, kind: 'sets', seed, layout: origin.layout } : { brief, kind, seed, relax, positions: start, pins: start ? pins : [], scales });
+      if (get().brief === brief) set({ result: out, sketch: null });      // another brief may have been opened meanwhile
     } catch (e) { set({ error: e.message }); }
     const queued = get().queued;
     set({ busy: false, queued: null });
     if (queued) get().solve(queued);
   },
   setKind: (kind) => { set({ kind, selected: null, storey: null }); get().solve(kind === 'sets' ? { fresh: true } : { relax: false }); },
-  setSeed: (seed) => { set({ seed, pins: [] }); get().solve({ fresh: true }); },
+  setSeed: (seed) => { set({ seed, pins: [] }); if (!get().origin) get().solve({ fresh: true }); },      // from an option, only when asked
   select: (selected) => set({ selected }),
   setStorey: (storey) => set({ storey }),
   toggle: (what) => set({ show: { ...get().show, [what]: !get().show[what] } }),

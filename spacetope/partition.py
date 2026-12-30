@@ -33,6 +33,7 @@ from .storeys import VolumeInvalid
 UNIT = (1.4, 2.4)           # m, the side of a unit, at least and at most
 UNITS_MAX = 1500            # over all storeys; a larger void gets larger units
 STAIR = (2.4, 4.8)          # m, when a building of several storeys names no stair
+HOME = 0.1                  # a unit that is no longer with the space it began with, when the search begins from a plan
 REPAIRS = 9                 # short searches after the long one, while something important is not met
 AIR = 0                     # nobody's: outside the void, or not built
 
@@ -183,6 +184,7 @@ class Plan:
         self.whole_of: dict[int, list[Whole]] = {}
         self.sized: list[list[Term]] = [[] for _ in range(self.N)]          # terms that depend on how large a space is
         self.in_wholes: list[list[Whole]] = [[] for _ in range(self.N)]
+        self.home: list[int] | None = None          # who had each unit when the search began, if that is worth something
         self.bill = sum(self._off(a) for a in range(self.N))        # nobody has anything yet
 
     def at(self, k: int, j: int, i: int) -> int:
@@ -335,6 +337,8 @@ class Plan:
                 over[n * N + b] += 1
                 moved[b * N + n] = moved.get(b * N + n, 0) + 1
         own[c] = b
+        if self.home and self.home[c] >= self.first_room:
+            bill += HOME * ((b != self.home[c]) - (a != self.home[c]))
         self.cells[a].discard(c)
         self.cells[b].add(c)
         self.area[a] -= self.ua[c]
@@ -379,7 +383,8 @@ class Plan:
             q.ask(Term(t.price, t.a, t.bs, t.how, t.share, t.dirs))
         for w in self.wholes:
             q.ask_whole(Whole(w.price, w.ids))
-        return q.bill
+        moved = sum(h >= self.first_room and h != a for h, a in zip(self.home, self.own)) if self.home else 0
+        return q.bill + HOME * moved
 
     # --- moving
     def joined(self, a: int, without=()) -> bool:
@@ -795,7 +800,8 @@ def terms_of(brief: Brief, sets: list, p: Plan) -> None:
     ids = p.ids
     for k in range(p.lat.n):
         for s in range(p.first_shaft, p.first_room):
-            p.ask(Term(REACH, s, (1 + k,), "side"))
+            if p.level[s] <= k < p.level[s] + p.tall[s]:
+                p.ask(Term(REACH, s, (1 + k,), "side"))
     p.ask(Term(REACH, 1, (AIR,), "side"))                       # a way in
     for r in p.rooms:
         if r.via:
@@ -840,11 +846,37 @@ class Start:
     lat: Lattice
     rooms: list[Asked]
     shafts: list[tuple[str, str, float, float]] = field(default_factory=list)      # name, program, w, l
+    own: dict[tuple[int, int], str] | None = None       # a plan to begin from: (storey, unit of that storey) -> who has it
+    spans: dict[str, tuple[int, int]] = field(default_factory=dict)     # the first and last storey of a shaft that does not stand on all
+    hot: float = 8.0
+
+
+def _lay_down(start: Start) -> Plan:
+    """The plan `start.own` describes, before anything is asked of it."""
+    p = Plan(start.lat, start.rooms, [s[0] for s in start.shafts])
+    for name, (lo, hi) in start.spans.items():
+        p.level[p.ids[name]], p.tall[p.ids[name]] = lo, hi - lo + 1
+    for (k, u), name in sorted((start.own or {}).items()):
+        c = p.at(k, u // start.lat.nx, u % start.lat.nx)
+        p.put(c, p.ids[name])
+        if p.first_shaft <= p.ids[name] < p.first_room:
+            p.lock(c)
+    return p
+
+
+def faithful(start: Start, pairs: list[tuple[str, str]], near: float = 0.35) -> bool:
+    """Has every space of `start.own` its ground in one piece and about its size, and does every pair still share a wall?"""
+    p = _lay_down(start)
+    there = [a for a in range(p.first_shaft, p.N)] + [p.ids[n] for n in set(start.own.values()) if p.ids[n] < p.first_shaft]
+    sized = all(abs(p.area[a] / p.tall[a] - p.want[a]) <= near * p.want[a] for a in range(p.first_room, p.N))
+    return sized and all(p.cells[a] and p.joined(a) for a in there) and all(p.side[p.ids[a] * p.N + p.ids[b]] for a, b in pairs)
 
 
 def search(brief: Brief, sets: list, start: Start, seed: int, steps: int) -> Plan:
     rng = random.Random(f"partition|{brief.name}|{seed}")
-    p = Plan(start.lat, start.rooms, [s[0] for s in start.shafts])
+    p = _lay_down(start)
+    if start.own is not None:
+        p.home = list(p.own)
     drawn = drawn_units(brief, p)
     rooms = [p.ids[r.name] for r in p.rooms]
     at = {p.ids[r.name]: r.at for r in p.rooms}
@@ -857,7 +889,8 @@ def search(brief: Brief, sets: list, start: Start, seed: int, steps: int) -> Pla
             if c // p.A == k + 1:
                 p.put(c, 1 + k)
     line = set(drawn)
-    _stand_shafts(p, [(s[2], s[3]) for s in start.shafts], line, rng, hearts)
+    if start.own is None:
+        _stand_shafts(p, [(s[2], s[3]) for s in start.shafts], line, rng, hearts)
     for c in line:                      # what the stairs left of it
         p.lock(c)
     for k in range(start.lat.n):
@@ -868,7 +901,7 @@ def search(brief: Brief, sets: list, start: Start, seed: int, steps: int) -> Pla
     _grow(p, rooms, at)
     p.free = [c for c in p.free if not p.locked[c]]
     terms_of(brief, sets, p)
-    anneal(p, rng, steps)
+    anneal(p, rng, steps, hot=start.hot)
     for i in range(REPAIRS):            # warm, not hot: most of the plan stays while what is missing is looked for
         if not p.missing():
             break

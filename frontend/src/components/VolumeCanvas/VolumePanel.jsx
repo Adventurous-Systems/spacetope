@@ -49,7 +49,7 @@ function GroupPanel({ result, selected, select }) {
 }
 
 /** Right-hand side for a brief of sets: the checks, and every set with the bodies it makes. A space in several sets lights with each. */
-function SetPanel({ result, selected, select }) {
+function SetPanel({ result, origin, selected, select }) {
   const tint = tints(result);
   const failed = Object.entries(result.checks).filter(([, c]) => !c.passed);
   const shared = result.atoms.filter((a) => a.sets.length > 1);
@@ -57,9 +57,12 @@ function SetPanel({ result, selected, select }) {
     <div className="gallery" data-testid="volume-panel">
       <h3>Readings</h3>
       <div className="card card--current">
-        <div className="card__head"><span>sets · seed {result.seed}</span><span className="card__sig" data-testid="set-verdict">{result.ok ? 'passes' : 'fails a check'}</span></div>
+        <div className="card__head"><span>{result.opened ? 'as built in rooms' : `sets · seed ${result.seed}`}</span><span className="card__sig" data-testid="set-verdict">{result.ok ? 'passes' : 'fails a check'}</span></div>
         {GROUP_SCORES.map(([k, label]) => <Bar key={k} k={k} label={label} value={result.scores[k]} />)}
         {failed.map(([k, c]) => <div key={k} className="card__unmet">{k}: {c.detail}</div>)}
+        {result.kept !== undefined && (
+          <div className="card__analysis" data-testid="kept">{Math.round(100 * result.kept)} % of the rooms' floor is where the option had it · corridors {origin.scores.circulation_share.toFixed(2)} → {result.scores.circulation_share.toFixed(2)}</div>
+        )}
         {result.warnings.map((w) => <div key={w.message} className="card__unmet">{w.message}</div>)}
       </div>
       <h3>Sets</h3>
@@ -80,6 +83,7 @@ function SetPanel({ result, selected, select }) {
 /** Right-hand side in volume mode: the readings, the storeys, the selected body's size, and the sketch. */
 export default function VolumePanel() {
   const result = useVolumeStore((s) => s.result);
+  const origin = useVolumeStore((s) => s.origin?.result);
   const selected = useVolumeStore((s) => s.selected);
   const scales = useVolumeStore((s) => s.scales);
   const sketch = useVolumeStore((s) => s.sketch);
@@ -87,7 +91,7 @@ export default function VolumePanel() {
   const { select, inflate, shiftStorey, freeSketch } = useVolumeStore.getState();
   if (!result) return <div className="gallery" data-testid="volume-panel"><h3>Volume</h3></div>;
   if (result.kind === 'wings') return <GroupPanel result={result} selected={selected} select={select} />;
-  if (result.kind === 'sets') return <SetPanel result={result} selected={selected} select={select} />;
+  if (result.kind === 'sets') return <SetPanel result={result} origin={origin} selected={selected} select={select} />;
   const body = result.bodies.find((b) => b.name === selected);
   const cell = result.cells.find((c) => c.name === selected);
   const failed = Object.entries(result.checks).filter(([, c]) => !c.passed);

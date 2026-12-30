@@ -24,7 +24,7 @@ export default function App() {
         <div className="app__body">
           <aside className="app__left"><BriefEditor /></aside>
           <main className="app__canvas"><AssemblyCanvas /></main>
-          <aside className="app__right"><OptionsGallery /></aside>
+          <aside className="app__right"><OptionsGallery onOpened={() => setMode('volume')} /></aside>
         </div>
       ) : (
         <div className="app__body app__body--volume">
