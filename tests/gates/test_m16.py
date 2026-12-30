@@ -84,17 +84,30 @@ def test_the_annealer_solves_a_very_small_brief(fixtures_dir):
             assert sc["adjacency"] == 1.0 and sc["deviation"] == 0.0, (seed, sc)
 
 
-def test_it_is_already_behind_the_beam_at_nine_spaces(fixtures_dir):
+def test_it_is_already_behind_the_beam_at_nine_spaces(fixtures_dir, monkeypatch):
     """The gate's second line was "deviation ≤ beam" warm-started on this brief. Measured 2026-09-21 it is behind
     on both counts: the beam makes every required contact on every seed, the annealer only on some, and its sizes
-    drift further. These assertions pin the gap; if one starts failing, reopen M16 rather than relax it."""
+    drift further. These assertions pin the gap; if one starts failing, reopen M16 rather than relax it.
+
+    Since 2026-12-30 a plan that misses a required contact fails the pre-check, and the annealer keeps only plans that
+    pass, so its misses no longer reach its results. The gap is therefore measured with the checks of 2026-09-21."""
+    from spacetope.solve import seqpair
+
+    def checks_of_september(brief, pl):
+        _, checks = preverify(brief, pl)
+        return all(ok for k, (ok, _) in checks.items() if k not in ("required_contacts", "bands")), checks
+
     brief, _ = prepare(load(fixtures_dir / "eight_rooms_corridor.yaml"))
-    mine = [pl for pl in seqpair_generator(brief, {"k": 4, "time_limit": 30.0}, 0) if preverify(brief, pl)[0]]
+    now = seqpair_generator(brief, {"k": 4, "time_limit": 30.0}, 0)
+    monkeypatch.setattr(seqpair, "preverify", checks_of_september)
+    mine = seqpair_generator(brief, {"k": 4, "time_limit": 30.0}, 0)
     beam = [pl for pl in GENERATORS["beam"](brief, None, 0) if preverify(brief, pl)[0]]
     assert mine and beam
     assert max(cheap_scores(brief, pl)["adjacency"] for pl in beam) == 1.0
     assert max(cheap_scores(brief, pl)["adjacency"] for pl in mine) < 1.0
     assert min(cheap_scores(brief, pl)["deviation"] for pl in mine) > min(cheap_scores(brief, pl)["deviation"] for pl in beam)
+    # with today's checks it makes the contacts, and its sizes are still further off than the beam's
+    assert now and min(cheap_scores(brief, pl)["deviation"] for pl in now) > min(cheap_scores(brief, pl)["deviation"] for pl in beam)
 
 
 def test_it_gives_nothing_on_the_briefs_it_was_meant_for(fixtures_dir):

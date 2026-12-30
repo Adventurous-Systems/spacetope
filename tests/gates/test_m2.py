@@ -28,11 +28,16 @@ def test_beam_eight_rooms_thresholds(eight_rows):
     assert sum(r["deviation"] for r in eight_rows.values()) / len(SEEDS) <= 0.10, eight_rows
 
 
-def test_treemap_baseline_verified(fixtures_dir):
+def test_treemap_baseline_does_not_meet_the_brief(fixtures_dir):
+    """Until 2026-12-30 this asked for one verified option per seed and got it, because no check read the size bands or
+    the brief's required contacts. The treemap cuts a rectangle by area alone, so it breaks both. It stays as the
+    baseline that ignores the brief; everything else about its plan must still be sound."""
     brief = load(fixtures_dir / "eight_rooms_corridor.yaml")
     for seed in SEEDS:
-        row = run_generator(GENERATORS["treemap"], brief, seed, name="treemap")
-        assert row["verified"] >= 1, (seed, row)
+        options, _, _ = generate(GENERATORS["treemap"], brief, seed, None, "treemap")
+        assert options
+        for o in options:
+            assert {k for k, (ok, _) in o.report.checks.items() if not ok} == {"required_contacts", "bands"}, (seed, o.report.checks)
 
 
 def test_beam_recall_three_rooms(fixtures_dir):

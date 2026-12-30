@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .brief import Brief, BriefError, Space, corridor_names, corridor_segments, generated_names
+from .units import to_mm
 
 DEFAULT_DOORS = {"room": {"w": 0.9, "h": 2.1}, "stair": {"w": 1.0, "h": 2.1}, "lift": {"w": 1.1, "h": 2.1}, "jamb": 0.1,
                  "open": {"w": 1.2, "h": 2.1}}    # an opening with no leaf (M31)
@@ -88,6 +89,14 @@ def validate_compact(brief: Brief) -> list[Problem]:
     if brief.envelope and "h" in brief.envelope and n * H > float(brief.envelope["h"]) + 1e-9:
         problems.append(Problem("envelope_height",
                                 f"{n} levels × {_fmt(H)} m need {_fmt(n * H)} m; the envelope is {_fmt(float(brief.envelope['h']))} m tall"))
+
+    for s in brief.spaces:                       # a height to clear that needs more levels than the space stands on
+        have = s.serves[1] - s.serves[0] + 1 if s.serves is not None else 1
+        need = s.levels_spanned(to_mm(H))
+        if need > have and not s.is_vertical:
+            problems.append(Problem("tall_space_spans_levels",
+                                    f"{s.name} needs a clear height of {_fmt(s.h)} m, which spans {need} levels of {_fmt(H)} m; "
+                                    f"write the levels it stands on, for example serves: [0, {need - 1}]"))
 
     if n > 1:
         legacy = [s.name for s in brief.spaces if s.is_vertical and s.serves is None]

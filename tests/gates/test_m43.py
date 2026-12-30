@@ -117,7 +117,7 @@ def test_coverage_equals_an_independent_measure():
 
 def _space(name, **kw):
     from spacetope.brief import Space
-    return Space(name, 1, 1, 1, **kw)
+    return Space(name, 1, 1, 3, **kw)
 
 
 @pytest.mark.parametrize("value", [0, -5, "large", True])

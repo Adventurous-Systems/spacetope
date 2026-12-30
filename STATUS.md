@@ -1,6 +1,6 @@
 # spacetope — status
 
-**Date:** 2026-12-30 (table and Wave 1 note; §2 as of 2026-12-21) · **Branch:** `m31-networks` on `python-312` (Waves 0 and 1, pushed, not merged into `main`) · **Next:** M31 C3–C7 and D in `docs/INTEGRATED_PLAN_M30-M38.md`
+**Date:** 2026-12-30 (table and Wave 1 note; §2 as of 2026-12-21) · **Branch:** `main` · **Next:** M31 C3–C7 and D in `docs/INTEGRATED_PLAN_M30-M38.md`
 
 Turn an architect's list of spaces into candidate non-manifold cell complexes, verify them, score them, and
 offer the architect a choice. Full context in `docs/PLAN.md`; that file's §0 explains the idea in plain words
@@ -49,6 +49,7 @@ the engine.
 | M43 | Tall rooms and site coverage | done | 23 |
 | M30 A, B | Door-graph access, ways of growing | done; part C open | with M30 |
 | M31 | Circulation networks, doors and openings | **in progress**: C1, C2, A and B built (door look-ahead, six kinds of network); next C3–C7 and D (door widths and positions, windows, graded scores) | 51 so far |
+| Brief checks | Required contacts, size bands and height rules, and the benchmark tools, brought over from `paper-experiments` | done 2026-12-30; ten checks per option | 44 |
 | F4 | Wishes written as sentences in the brief editor | done | 13, and browser tests |
 | Graph layer | Classes, scores and analysis on TGraph; the assembly graph stays on networkx | done | 105 |
 

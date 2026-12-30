@@ -1,4 +1,4 @@
-"""The eight checks every option must pass before it is shown."""
+"""The ten checks every option must pass before it is shown."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -11,12 +11,13 @@ from . import network
 from .brief import Brief
 from .levels import level_height_mm
 from .placement import Placement, diagnose_contact, overlaps
-from .preverify import check_affinities, check_constraints, preverify  # noqa: F401 (pure checks live in preverify.py; re-exported)
+from .preverify import check_affinities, check_bands, check_constraints, preverify  # noqa: F401 (pure checks live in preverify.py; re-exported)
 from .realise import Realised, RealiseError, realise
 from .spacegraph import AssemblyGraph, Contact
 from .units import to_m
 
-CHECKS = ("built", "cell_count", "no_slivers", "contacts", "dictionaries", "constraints", "doors", "affinities")
+CHECKS = ("built", "cell_count", "no_slivers", "contacts", "dictionaries", "constraints", "doors",
+          "required_contacts", "bands", "affinities")
 REQUIRED_KEYS = ("name", "program", "w", "l", "h")
 
 
@@ -124,6 +125,11 @@ def verify(brief: Brief, placement: Placement, intent: AssemblyGraph | None = No
 
     checks["constraints"] = check_constraints(brief, placement)
     checks["doors"] = check_doors(brief, r)
+    required = brief.required_pairs()      # against the built faces and the brief, not the intent, which is read from the placement
+    built = {c.pair for c in realised}
+    lost = sorted("-".join(sorted(p)) for p in required if p not in built)
+    checks["required_contacts"] = (not lost, f"{len(required)} required pairs built" if not lost else "missing: " + ", ".join(lost[:6]))
+    checks["bands"] = check_bands(brief, placement)
     checks["affinities"] = check_affinities(brief, placement)
     if network.declared(brief):
         checks["network"] = network.check(brief, placement, r.doors)

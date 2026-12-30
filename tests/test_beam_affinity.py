@@ -224,7 +224,7 @@ def test_must_apart_on_a_required_pair_is_a_plain_error():
 
 def test_check_is_in_preverify_and_verify():
     from spacetope.verify import CHECKS
-    assert CHECKS[-1] == "affinities" and len(CHECKS) == 8
+    assert CHECKS[-1] == "affinities" and len(CHECKS) == 10
     b = corridor_brief([{"between": ["storage", "wc"], "kind": "touch", "strength": "must"}], rooms=("storage", "wc"))
     good = {"cor": Box(0, 0, 0, 1800, 6000, 3000), "storage": Box(1800, 0, 0, 3000, 3000, 3000), "wc": Box(1800, 3000, 0, 3000, 3000, 3000)}
     ok, checks = preverify(b, good)
