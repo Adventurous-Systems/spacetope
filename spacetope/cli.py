@@ -302,35 +302,54 @@ def cmd_programme(args) -> int:
     return 0 if (rows or written) else 1
 
 
-def cmd_field(args) -> int:
-    """M27: a field brief (site outline, paths, a schedule with areas). One solve per tessellation, or the options
-    that each do one aspect of the volume best, built and verified in topologic."""
-    from pathlib import Path
-    from . import field
-    from .tessellate import KINDS
-    brief = _load(args.brief, prepared=False)
-    kinds = tuple(args.kind.split(",")) if args.kind != "all" else KINDS
+def _volume_groups(brief, args) -> int:
+    """M49 C: departments as wings. `--build` proves the result in topologic, `--out` writes the rooms and the departments as solids."""
+    from . import storeys, wings
+    from .viz.plan import write_svg
     try:
-        if args.options:
-            opts, info = field.options(brief, kinds=kinds, seeds=tuple(range(args.seed, args.seed + args.seeds)),
-                                       polish_steps=args.polish, verify=not args.no_verify)
-            out = {"info": info, "options": [{k: v for k, v in o.to_dict().items() if k not in ("layout", "positions")} for o in opts]}
-            if args.out:
-                d = Path(args.out)
-                d.mkdir(parents=True, exist_ok=True)
-                for i, o in enumerate(opts):
-                    (d / f"field_{i:02d}.json").write_text(json.dumps(o.to_dict(), indent=1))
-                    if o.report is not None and o.report.realised is not None:
-                        from .io.glb import write_glb
-                        write_glb(o.report.realised, d / f"field_{i:02d}.glb", source="topology")
-                out["out"] = str(d)
-        else:
-            solves = [field.solve(brief, k, args.seed) for k in kinds]
-            out = {"solves": [{k: v for k, v in r.items() if k not in ("cells", "positions", "ground")} for r in solves]}
-            if args.svg:
-                from .viz.plan import write_svg
-                out["svg"] = str(write_svg(solves, args.svg))
-    except field.FieldInvalid as e:
+        r = wings.solve(brief, args.seed)
+        out = {k: v for k, v in r.items() if k not in ("cells", "positions", "ground", "bodies", "springs", "room_levels", "affinity")}
+        if args.svg:
+            out["svg"] = str(write_svg([r], args.svg))
+        if args.build or args.out:
+            from .cells import check_groups, verify_layout
+            b = wings.build(brief, args.seed)
+            rep = verify_layout(b.brief, b.layout)
+            out["topologic"] = rep.to_dict()
+            if rep.realised is not None:
+                ok, detail, solids = check_groups(b.brief, b.groups, rep.realised)
+                out["topologic"]["checks"]["maximal_cells"] = {"passed": ok, "detail": detail}
+                out["topologic"]["ok"] = rep.ok and ok
+                if args.out:
+                    from .cells import save_solids
+                    out["written"] = save_solids(rep.realised, solids, args.out)
+    except storeys.VolumeInvalid as e:
+        raise _invalid(e.problems) from e
+    emit(out)
+    return 0
+
+
+def _volume_sets(brief, args) -> int:
+    """M49 J: sets of spaces. `--build` asks topologic for the maximal cells of every set, `--out` writes the rooms and the sets as solids."""
+    from . import gather, storeys
+    from .viz.plan import write_svg
+    try:
+        b = gather.build(brief, args.seed, workers=gather.BATCH)
+        r = gather.describe(b)
+        out = {k: v for k, v in r.items() if k not in ("cells", "positions", "ground", "bodies", "springs", "room_levels", "affinity")}
+        if args.svg:
+            out["svg"] = str(write_svg([r], args.svg))
+        if args.build or args.out:
+            from .cells import check_sets, save_solids, verify_layout
+            rep = verify_layout(b.brief, b.layout)
+            out["topologic"] = rep.to_dict()
+            if rep.realised is not None:
+                ok, detail, solids = check_sets(b.brief, b.sets, rep.realised)
+                out["topologic"]["checks"]["maximal_cells"] = {"passed": ok, "detail": detail}
+                out["topologic"]["ok"] = rep.ok and ok
+                if args.out:
+                    out["written"] = save_solids(rep.realised, solids, args.out, "sets")
+    except storeys.VolumeInvalid as e:
         raise _invalid(e.problems) from e
     emit(out)
     return 0
@@ -338,13 +357,21 @@ def cmd_field(args) -> int:
 
 def cmd_volume(args) -> int:
     """M29: float a schedule as bodies on springs in a void of stacked blocks, and cut storey cells from them."""
-    from . import field, volume
+    from . import storeys, volume
     from .tessellate import KINDS
     brief = _load(args.brief, prepared=False)
     kinds = tuple(args.kind.split(",")) if args.kind != "all" else KINDS
     scales = json.loads(args.scales) if args.scales else None
+    if brief.groups:
+        return _volume_groups(brief, args)
     if not brief.void:      # a box brief: its envelope becomes the void and its corridor a path
         brief = volume.from_brief(brief)
+    if args.suggest:
+        from .sets import suggest
+        emit({"sets": suggest(brief)})
+        return 0
+    if brief.sets or args.kind == "sets":
+        return _volume_sets(brief, args)
     if args.write:
         from pathlib import Path
         Path(args.write).parent.mkdir(parents=True, exist_ok=True)
@@ -356,11 +383,11 @@ def cmd_volume(args) -> int:
             from .viz.plan import write_svg
             out["svg"] = str(write_svg(solves, args.svg))
         if args.free:
-            f = field.prepare(brief, args.seed)
+            f = storeys.prepare(brief, args.seed)
             sketch = volume.free(f, {n: tuple(v) for n, v in solves[0]["positions"].items()}, scales)
             cc, cells = volume.realise_free(sketch)
             out["free"] = {k: v for k, v in sketch.items() if k != "pieces"} | {"pieces": len(sketch["pieces"]), "cells_built": len(cells)}
-    except field.FieldInvalid as e:
+    except storeys.VolumeInvalid as e:
         raise _invalid(e.problems) from e
     emit(out)
     return 0
@@ -453,25 +480,17 @@ def main(argv=None) -> int:
     pr.add_argument("--params", help="JSON dict of generator params")
     pr.add_argument("--per-brief", type=int, default=None, help="cap the rows kept per brief")
     pr.set_defaults(fn=cmd_programme)
-    fl = sub.add_parser("field", help="tessellate a field brief (site, paths, areas); --options picks the best per aspect (M27)")
-    fl.add_argument("brief")
-    fl.add_argument("--kind", default="all", help="voronoi, power, slice, grid, hex, a comma list, or all")
-    fl.add_argument("--seed", type=int, default=0)
-    fl.add_argument("--seeds", type=int, default=3, help="how many seeds --options tries, from --seed up")
-    fl.add_argument("--options", action="store_true", help="choose one option per aspect and verify each in topologic")
-    fl.add_argument("--polish", type=int, default=6, help="hill-climbing steps per aspect")
-    fl.add_argument("--no-verify", action="store_true", help="skip the kernel build of the chosen options")
-    fl.add_argument("--svg", help="write plan drawings of the solves here")
-    fl.add_argument("--out", help="directory for the chosen options (JSON and GLB)")
-    fl.set_defaults(fn=cmd_field)
     vo = sub.add_parser("volume", help="float a schedule as bodies on springs in a void and cut storey cells (M29)")
     vo.add_argument("brief")
-    vo.add_argument("--kind", default="power", help="voronoi, power, slice, grid, hex, a comma list, or all")
+    vo.add_argument("--kind", default="power", help="voronoi, power, slice, grid, hex, a comma list, or all; sets: read every tag as a set (a brief with sets always does)")
+    vo.add_argument("--suggest", action="store_true", help="print the sets that contacts and affinities hint at, and stop")
     vo.add_argument("--seed", type=int, default=0)
     vo.add_argument("--scales", help="JSON dict inflating rooms, e.g. '{\"gym\": 2}'")
     vo.add_argument("--svg", help="write plan drawings of the solves here")
     vo.add_argument("--write", help="write the volume brief here (a box brief is converted first)")
     vo.add_argument("--free", action="store_true", help="also build the free-cell sketch in topologic and report it")
+    vo.add_argument("--build", action="store_true", help="a brief with sets or groups: build it in topologic and check their maximal cells")
+    vo.add_argument("--out", help="a brief with sets or groups: write STEM.rooms.brep, STEM.sets.brep (or groups) and the names as JSON here")
     vo.set_defaults(fn=cmd_volume)
     pt = sub.add_parser("planted", help="briefs with a known exact solution, written from a planted placement")
     pt.add_argument("--family", required=True, choices=["A", "a", "B", "b"], help="A: cut rectangle; B: corridor-served")

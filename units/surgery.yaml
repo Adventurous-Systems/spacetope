@@ -1,0 +1,30 @@
+# A surgery department with four theatres. Theatre, recovery, consulting and utility areas are HBN 26; rooms that its
+# example sizes for eight theatres (stores, changing, reception, waiting) are scaled to four. Teaching rooms and the offices of the
+# anaesthetic department are left out.
+name: surgery
+source: "NHS England HBN 26 Volume 1 (2004), schedules version 3.0 (2007), scaled from 8 theatres to 4"
+circulation: own
+corridor: 2.4
+front: [reception, waiting, consulting, interview]
+groups:
+  - {name: suite, unit: theatre_suite, repeat: 4}
+  - {name: waking, unit: post_anaesthetic}
+spaces:
+  - {name: reception, area: 15}
+  - {name: waiting, area: 14}
+  - {name: consulting, area: 16.5}
+  - {name: interview, area: 9}
+  - {name: visitor_wc, area: 4.5, min_width: 1.5}
+  - {name: bulk_store, area: 40}
+  - {name: equipment_store, area: 18}
+  - {name: linen, area: 6}
+  - {name: disposal, area: 8}
+  - {name: cleaner, area: 7}
+  - {name: status_laboratory, area: 8.5}
+  - {name: satellite_pharmacy, area: 6}
+  - {name: electrical, area: 9}
+  - {name: staff_rest, area: 28, affinities: [{exterior: true}]}
+  - {name: changing, area: 20, count: 2}
+  - {name: staff_wc, area: 4.5, count: 2, min_width: 1.5}
+  - {name: office, area: 18}
+  - {name: reporting, area: 10.5}

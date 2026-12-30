@@ -1,0 +1,7 @@
+# One recovery unit on one storey.
+name: recovery
+level_height: 3.6
+void: {blocks: [{boundary: [[0, 0], [70, 0], [70, 60], [0, 60]], levels: [0, 0]}]}
+circulation: {corridor: {w: 3.0}, doors: {room: {w: 1.2, h: 2.1}, jamb: 0.1}}
+groups:
+  - {name: recovery, unit: recovery_unit}

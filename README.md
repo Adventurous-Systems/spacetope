@@ -218,7 +218,7 @@ Small briefs return options in seconds. The 64-space three-level school takes ab
 | `spacetope floors BRIEF [--generator beam\|cpsat]` | Find how many floors a brief needs within its envelope. |
 | `spacetope export --stem STEM --obj F.obj --json F.json` | Write OBJ and JSON of an option saved with `--save`. |
 | `spacetope programme NAME --seeds 0-99 --out DIR` | Draw briefs from a building programme (see below). `--dataset rows.jsonl` writes training rows instead. |
-| `spacetope field BRIEF [--kind power,slice] [--svg F.svg]` | Solve a field brief (site, paths, areas) with each tessellation and draw the plans. `--options --out DIR` picks the best option per aspect and builds each in topologic. |
+| `spacetope volume BRIEF [--build] [--out STEM] [--svg F]` | A brief with `groups`: lay departments out as wings. `--build` checks in topologic that each is one maximal cell; `--out` writes rooms and departments as BREP. |
 | `spacetope volume BRIEF [--kind power] [--scales JSON] [--free]` | Float a schedule as bodies on springs in a void and cut storey cells. `--free` also builds the free-cell sketch. |
 | `python bench.py --out bench/scoreboard.csv` | Scoreboard over every generator, brief and seed. |
 | `python bench.py --fixtures all --seeds 0-1 --per-option out/options.csv --save-placements out/placements` | Also a row per option and every placement; `--resume` continues a stopped run. |
@@ -355,47 +355,48 @@ placement.
 | `three_levels_core`, `apartments_four_levels` | 15, 14 | 3, 4 |
 | `small_hospital`, `school_three_levels` | 51, 64 | 2, 3 |
 
-### Field briefs: a site, a path and a schedule
+### Sets of spaces
 
-A field brief does not list contacts. It gives the site, one or more paths through it, and rooms with areas
-and affinities; which rooms end up as neighbours is the result.
+Spaces can belong together because they share something: quiet, wet, used at night, a client's own list. That is a set, and a space may be in several.
 
 ```yaml
-name: pavilion
-level_height: 3.3
-levels: 2                                  # leave out and the schedule stacks up when the ground runs out
-site: {boundary: [[0, 0], [36, 0], [36, 22], [0, 22]], setback: 1, north: 0}
-paths:
-  # [x, y] runs on every level; [x, y, level] goes where it says, and a leg between two levels is a stair
-  - {name: route, width: 2.2, points: [[3, 8, 0], [22, 8, 0], [28, 8, 1], [28, 16, 1], [8, 16, 1]]}
 spaces:
-  - {name: foyer, area: 45, affinities: [{ground: true, strength: must}]}
-  - {name: gallery_a, area: 60, tags: [show], affinities: [{top: true, strength: must}]}
-contacts:
-  - [foyer, route]                         # the foyer must open onto the path
+  - {name: s4, area: 18, tags: [quiet, light]}                  # every tag is a set
+sets:
+  - {name: quiet_light, all: [quiet, light]}                    # any, all, not: the algebra of tags and earlier sets
+  - {name: A, spaces: [a1, a2, ab], cohesion: whole}            # one maximal cell
+  - {name: B, spaces: [b1, b2, ab], cohesion: whole}            # ab is in both, so it stands where A and B meet
 ```
 
-Rooms settle beside the path, then each level's ground is divided among them by one of five tessellations:
+A set is **loose** (it may be in many places) unless it is **whole** (one connected solid, over any number of storeys): because it says so, or because
+its contacts and affinities already join all its spaces. Nothing else is given: no corridor type, no wings. `spacetope volume
+fixtures/sets/ring.yaml --svg ring.svg --build` shares the void out among the spaces, finds the circulation they need, gives them their areas and asks
+topologic for the maximal cells of every set. `--kind sets` reads any void brief this way. In the browser: **volume**, then a brief under `sets/`, or the
+button `sets`. How it works and what it cannot do: `docs/M49.md` part J.
 
-| Kind | Rooms come out |
-|---|---|
-| `voronoi` | faceted, areas as they fall |
-| `power` | faceted, areas close to the schedule |
-| `slice` | orthogonal, areas exact |
-| `grid` | rectangles on a square module |
-| `hex` | honeycomb |
+### The wing template: departments
 
-Every result is a cell complex of planar-faced cells, checked the same way: the pairs of cells topologic joins
-by a face must be the pairs the measure says share a wall. In the browser, switch to **field**, pick a brief,
-and drag a room or a point of the path: the plan and its scores follow in about a third of a second. *Best
-option per aspect* builds, in topologic, the option that is most compact, has the truest areas, meets the
-most wishes, and so on. Fixtures are in `fixtures/field/`; the design and its limits are in `docs/PLAN.md` §4.11.
+An optional template for large buildings made of departments. A brief may group its rooms. A group is a department: one connected solid with its own corridor, or a small one that shares.
+
+```yaml
+groups:
+  - {name: surgery, unit: surgery, level: 1}                    # a unit type from units/
+  - {name: recovery, unit: recovery_unit, level: 2, affinities: [{stack: surgery}]}
+  - name: pharmacy
+    level: 0
+    circulation: shared
+    spaces: [{name: counter, area: 16}, {name: dispensary, area: 36}, {name: drug_store, area: 18, via: dispensary}]
+```
+
+`spacetope volume fixtures/groups/hospital.yaml --svg hospital.svg --build` lays it out as wings off a street, gives every room its area, says what hangs
+over the storey below, and checks in topologic that each department is one maximal cell. In the browser: **volume**, then a brief under `groups/`.
+Format, sources of the room areas and limits: `docs/M49.md` part C.
 
 ### A void to fill: bodies on springs
 
 Add a `void` and the schedule floats in three dimensions. Each room is a lens-shaped body round its node,
 contacts and affinities are springs, and the bodies settle onto storeys. Each storey is then cut into cells
-so that the void is full.
+so that the void is full. A brief may also draw `paths` through the void; rooms then settle beside them.
 
 ```yaml
 void:
@@ -405,6 +406,16 @@ void:
 spaces:
   - {name: hall, area: 140, h: 7.2}        # twice the storey height: it stands through two storeys
 ```
+
+| Kind | Rooms come out |
+|---|---|
+| `voronoi` | faceted, areas as they fall |
+| `power` | faceted, areas nearer the schedule |
+| `slice` | orthogonal, areas nearest |
+| `grid` | rectangles on a square module |
+| `hex` | honeycomb |
+
+Filling the void stretches the rooms, often by a third or more. `--kind sets` gives them the size they ask and leaves spare ground empty.
 
 Any ordinary brief works too: its corridor becomes a path and its envelope a void sized to the rooms, and
 `--write F.yaml` saves the converted brief (all the fixtures are in `fixtures/volume/`).

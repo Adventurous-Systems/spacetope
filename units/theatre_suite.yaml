@@ -1,0 +1,14 @@
+# One operating theatre and the rooms that only it uses. Areas: HBN 26 vol. 1, schedule of accommodation, example 1.
+# The patient comes in through the anaesthetic room and leaves by the exit bay; staff scrub and lay up beside the theatre.
+name: theatre_suite
+source: "NHS England HBN 26 Volume 1 (2004), schedules version 3.0 (2007)"
+spaces:
+  - {name: anaesthetic, area: 19, min_width: 3.3}
+  - {name: exit_bay, area: 12, min_width: 2.4}
+  - {name: dirty_utility, area: 12, min_width: 2.4}
+  - {name: theatre, area: 55, min_width: 6.5, via: anaesthetic}
+  - {name: scrub, area: 11, min_width: 2.4, via: theatre}
+  - {name: preparation, area: 12, min_width: 2.4, via: theatre}
+contacts:
+  - [theatre, exit_bay, {door: true}]
+  - [theatre, dirty_utility, {door: true}]

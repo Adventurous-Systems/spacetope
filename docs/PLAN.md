@@ -744,6 +744,10 @@ re-decided; the threshold is not moved.
 
 ### 4.11 Field programme M25–M29 (started 2026-11-23)
 
+> M27 and M28 were removed on 2026-12-30 (M49 A): the plans were not good enough to keep. Their text stays as a record.
+> `field.py`, `/api/field/*`, `spacetope field` and `fixtures/field/` no longer exist; the paths, storeys and
+> relaxation that `volume` uses are in `spacetope/storeys.py`. `site.boundary` is accepted and not read.
+
 Built on branch `m25-field`, off `m19-affinity`. Until now a brief placed boxes. A **field brief** is a schedule
 of spaces with areas and affinities, a site outline and one or more paths drawn through it; contacts are not
 written, they emerge, and a space is any plan polygon. M22–M24 (curves) keep their numbers; M18a/M18b are still
@@ -753,8 +757,8 @@ not built, and the site outline here is the first polygon the engine accepts (`s
 |---|---|---|
 | M25 | One measure for boxes and cells (`spacetope/layout.py`) | **done 2026-11-23**, gate 23 green |
 | M26 | Five tessellations and one way into topologic (`tessellate.py`, `cells.py`) | **done 2026-11-23**, gate 24 green |
-| M27 | Field briefs: site, paths, relaxation, stack-up, options per aspect (`field.py`) | **done 2026-11-23**, gate 10 green |
-| M28 | Live canvas: field mode, `/api/field/solve`, `/api/field/options` | **done 2026-11-23**, `e2e/tests/field.spec.js` 4 green |
+| M27 | Field briefs: site, paths, relaxation, stack-up, options per aspect (`field.py`) | done 2026-11-23, **removed 2026-12-30** (M49 A) |
+| M28 | Live canvas: field mode, `/api/field/solve`, `/api/field/options` | done 2026-11-23, **removed 2026-12-30** (M49 A) |
 | M29 | Bodies on springs in a three-dimensional void; storey cells, and free cells as a sketch (`volume.py`) | **done 2026-11-23**, gate 19 green, `e2e/tests/volume.spec.js` 4 green |
 
 #### M25 — One measure for boxes and cells
@@ -939,6 +943,20 @@ for them on the canvas yet. The void is a stack of outlines; a general mesh is n
 - A should-wish between rooms on opposite sides of the path cannot be met and is reported as missed.
 - The field route does not hand its emergent contacts to `beam`/`cpsat` yet; that bridge is the next step.
 
+### 4.12 M49 — Volume from sets of cells (started 2026-12-30)
+
+Small exact units are shared out among rooms and circulation; rooms belong to sets, which may overlap and are loose or whole;
+`Topology.MaximalCells` is the kernel's witness. Design, measurements, gates and order: `docs/M49.md`.
+
+| Part | What | Status |
+|---|---|---|
+| A | `field` mode removed, `spacetope/storeys.py` keeps what `volume` shared with it | **done 2026-12-30** |
+| B | Units into rooms, circulation as a group, the ten checks | next |
+| C | `groups` in the brief: departments as wings, each one maximal cell; unit types from published guidance (takes over M40's `zones` and M46's declaration) | **done 2026-12-30** for `volume`; 20 of 20 pass |
+| D | An option from `rooms` opened in `volume` | after B |
+| E | Rooms that are not orthogonal: diagonal units, turned grids per group, site-fitted units | after B |
+| F, G, H | Editing; doors and windows on any wall; the contract | after D |
+
 ## 5. Decisions (with why)
 
 | Date | Decision | Why |
@@ -1050,6 +1068,9 @@ for them on the canvas yet. The void is a stack of outlines; a general mesh is n
 | 2026-12-30 | **Three checks brought over from `paper-experiments`: the brief's required contacts, the size bands, and the height rules** (`preverify.check_required_contacts`, `check_bands`; `Space.height_mode`; nothing below 2.2 m) | They were built on 2026-11-03 and never merged, so on `main` a room 6 m wide passed where the brief asked for 4 m. Of 657 passing plans measured before the change, none from `beam`, `cpsat` or `dual` breaks them; all 5 from `treemap` do. The M2 line on `treemap` now says that it fails exactly these two checks. New since the paper: a minimum height over several levels is accepted with `serves` (M43) |
 | 2026-12-30 | **Benchmark tools brought over:** `bench.py` writes a row per option, saves placements and resumes; `bench/validate.py` injects faults; `spacetope planted` and `bench/planted_run.py` use briefs with a known solution; `bench/discrimination.py` | They judge any generator, not only the paper's runs. The recorded runs and the paper's own scripts stay on their branch. Rows name the kind of computer, never its host name. Ports move to 5273 (canvas) and 8100 (API) so that AFlow can keep 5173 and 8000 |
 | 2026-12-30 | **M16 stays closed.** Its test of the gap to the beam is measured with the checks it was written for | The annealer keeps only plans that pass the pre-check, so with `required_contacts` it searches on until every contact is made: `eight_rooms_corridor` now gives 4 plans on each of three seeds, adjacency 1.0. Sizes are still behind (deviation 0.003 to 0.009, the beam 0.0), and `clinic` and `house_ground` still give nothing |
+| 2026-12-30 | **`field` removed; `volume` is rebuilt on grouped cells (M49)**, before M31 C3. Departments enter the brief as `groups` | The architect found the field plans poor. In `volume`, 98 of 189 solves pass and rooms are 38 to 60 % off their areas, because the void is filled by stretching rooms; in a prototype that groups units and gives the spare ground to circulation, 18 to 21 of 22 rooms are within 10 %. Doors and windows then need writing once, for walls of any direction |
+| 2026-12-30 | **Every group is one maximal cell; small groups may share a corridor; storeys may hang over** (architect). Departments are laid out as wings of exact rectangles, not by the search over small units | Rooms get exactly their area and bend round what stands in their corner, and a wing takes 1 to 3 s. The overhang is reported, not limited |
+| 2026-12-30 | **Sets, not departments** (architect): a set is spaces that share a property, a space may be in several, loose sets are tolerated and some must be whole. Circulation follows from what must be reached | The wing layout knew one building type. One key per set gives overlapping maximal cells from one complex. The search over units, set aside for M49 C, is right once walls can slide afterwards: the units decide who touches whom, linear programmes decide the sizes |
 
 ## 6. Open questions (answer as they become blocking)
 

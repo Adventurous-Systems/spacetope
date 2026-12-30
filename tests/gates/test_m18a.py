@@ -61,7 +61,7 @@ def test_schemas_are_valid_schemas():
 
 def test_every_brief_in_the_repository_meets_the_schema():
     import yaml
-    briefs = [p for d in ("", "site", "field", "volume", "tall", "growth") for p in (ROOT / "fixtures" / d).glob("*.yaml")]
+    briefs = [p for d in ("", "site", "volume", "tall", "growth") for p in (ROOT / "fixtures" / d).glob("*.yaml")]
     assert len(briefs) > 20
     for p in briefs:
         check("brief", yaml.safe_load(p.read_text()))
@@ -167,7 +167,7 @@ def test_the_kinds_are_covered_and_their_codes_are_apart():
     assert len(set(EXIT_CODES.values())) == len(EXIT_CODES) and not set(EXIT_CODES.values()) & {0, 1, 2}
 
 
-@pytest.mark.parametrize("command", ["realise", "affinity", "export", "floors", "field", "volume"])
+@pytest.mark.parametrize("command", ["realise", "affinity", "export", "floors", "volume"])
 def test_every_command_reports_a_bad_brief_the_same_way(command, tmp_path):
     bad = tmp_path / "bad.yaml"
     bad.write_text("name: [unclosed")

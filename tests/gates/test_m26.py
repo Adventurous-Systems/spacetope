@@ -4,7 +4,7 @@ import pytest
 import shapely
 from shapely.geometry import Point, Polygon
 
-from spacetope import cells, field
+from spacetope import cells, storeys, volume
 from spacetope.brief import load
 from spacetope.circulation import prepare
 from spacetope.layout import from_placement
@@ -64,10 +64,10 @@ def test_unknown_kind_is_named():
 
 @pytest.mark.slow
 @pytest.mark.parametrize("kind", KINDS)
-@pytest.mark.parametrize("fixture,seed", [("club", 4), ("pavilion", 0)])
+@pytest.mark.parametrize("fixture,seed", [("stepped", 1), ("school_wing", 0)])
 def test_every_kind_becomes_a_cell_complex(kind, fixture, seed, fixtures_dir):
-    f = field.prepare(load(fixtures_dir / "field" / f"{fixture}.yaml"), seed)
-    lay = field.build(f, field.relax(f, seed), kind)
+    f = storeys.prepare(load(fixtures_dir / "volume" / f"{fixture}.yaml"), seed)
+    lay = volume.build(f, volume.relax(f, seed), kind)
     rep = cells.verify_layout(f.brief, lay)
     failed = {k: rep.checks[k][1] for k in KERNEL if not rep.checks[k][0]}
     assert not failed, failed

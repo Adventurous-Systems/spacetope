@@ -42,8 +42,8 @@ the engine.
 | M21 | Site orientation and sun: `site:` block, `facade: sun`, turn-or-mirror pass | done | 34 |
 | M25 | One measure for boxes and cells (`layout.py`) | done | 23 |
 | M26 | Five tessellations and one way into topologic (`tessellate.py`, `cells.py`) | done | 24 |
-| M27 | Field briefs: site outline, paths, relaxation, stack-up, options per aspect (`field.py`) | done | 10 |
-| M28 | Live field canvas and `/api/field/*` | done | 4 browser tests |
+| M27 | Field briefs: site outline, paths, relaxation, stack-up, options per aspect | removed 2026-12-30 (M49 A) | |
+| M28 | Live field canvas and `/api/field/*` | removed 2026-12-30 (M49 A) | |
 | M29 | Bodies on springs in a 3D void: storey cells, free-cell sketch (`volume.py`), `volume` canvas mode | done | 19, and 4 browser tests |
 | M18a | Versioned contract, exit codes, schemas | done; exit codes adopted and the Linux job green 2026-12-30; `v0.18.0` is not tagged | 35 |
 | M43 | Tall rooms and site coverage | done | 23 |
@@ -80,7 +80,15 @@ turned or mirrored to the envelope-fitting symmetry that best meets its facade w
 plans the pass only chooses the side of the corridor; moving rooms across it is not built. Mirror images count
 as duplicates, so a brief can return fewer distinct options.
 
-2026-11-23, M25–M28 (branch `m25-field`): a second kind of brief. A **field
+2026-12-30, M49 J: **sets** of spaces, which may overlap, loose or whole (`spacetope/sets.py`), and a general solver for them: units shared out by
+annealing (`partition.py`), walls moved by linear programmes (`slide.py`), circulation found and not given (`gather.py`). `cells.check_sets` proves
+every set in topologic. The departments of M49 C stay as an optional template. Measurements and limits: `docs/M49.md` part J.
+
+2026-12-30, M49 A: the `field` mode is gone (command, API, canvas, briefs). `volume` keeps its results exactly: 210 solves
+compared before and after. Then M49 C: `groups` in the brief, departments as
+wings off a street, each one maximal cell in topologic; unit types for hospitals in `units/`; briefs in `fixtures/groups/` (`docs/M49.md`).
+
+2026-11-23, M25–M28 (removed 2026-12-30 except the measure and the tessellations; branch `m25-field`): a second kind of brief. A **field
 brief** gives a site outline, one or more paths and a schedule of rooms with areas and affinities; contacts are
 not written. Rooms settle as discs beside the path, each level's ground is tessellated among them (`voronoi`,
 `power`, `slice`, `grid` or `hex`), and the result is a cell complex of planar-faced prisms. One measure
@@ -613,8 +621,8 @@ turns that into concrete spaces; validation reports problems in plain sentences 
 verification checks, scores, and a ranking. Options are exported as GLB, BREP with a selector sidecar, OBJ,
 JSON, and (since M14) a single TPY archive that keeps dictionaries and doors.
 
-**Interfaces**: `spacetope generate|realise|floors|export|programme|field|volume`, a FastAPI backend, and a React canvas
-with `rooms`, `field` and `volume` modes.
+**Interfaces**: `spacetope generate|realise|floors|export|programme|volume`, a FastAPI backend, and a React canvas
+with `rooms` and `volume` modes.
 
 **Programmes** (`docs/PROGRAMMES.md`) describe a *kind* of building rather than one building: office, secondary
 school, clinic and housing ship with the project. `spacetope programme clinic --seeds 0-99 --out dir` draws a

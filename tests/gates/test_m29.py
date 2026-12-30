@@ -4,7 +4,7 @@ import time
 import pytest
 from shapely.geometry import Polygon
 
-from spacetope import cells, field, volume
+from spacetope import cells, storeys, volume
 from spacetope.brief import Brief, load
 from spacetope.circulation import prepare
 from spacetope.placement import assembly_from_placement
@@ -33,28 +33,28 @@ def _two_storeys(spaces, **extra) -> Brief:
 
 def test_void_round_trips_and_gives_each_storey_its_ground(stepped):
     assert Brief.from_dict(stepped.to_dict()).void == stepped.void
-    g = field.storey_grounds(stepped)
+    g = storeys.storey_grounds(stepped)
     assert [round(g[k].area) for k in range(4)] == [912, 624, 256, 256]
-    f = field.prepare(stepped)
+    f = storeys.prepare(stepped)
     assert f.n == 4 and f.ground_at(2).area == pytest.approx(256)
 
 
 def test_a_bad_void_is_named(stepped):
     d = stepped.to_dict()
     d["void"] = {"blocks": [{"boundary": [[0, 0], [10, 0], [10, 10]], "levels": [1, 1]}]}
-    with pytest.raises(field.FieldInvalid, match="storey 0"):
-        field.prepare(Brief.from_dict(d))
+    with pytest.raises(storeys.VolumeInvalid, match="storey 0"):
+        storeys.prepare(Brief.from_dict(d))
     d["void"] = {"blocks": [{"levels": [0, 0]}]}
-    with pytest.raises(field.FieldInvalid, match="boundary"):
-        field.prepare(Brief.from_dict(d))
+    with pytest.raises(storeys.VolumeInvalid, match="boundary"):
+        storeys.prepare(Brief.from_dict(d))
 
 
 def test_bodies_are_lenses_grown_to_fill_the_void(stepped):
-    f = field.prepare(stepped)
-    rooms, asked, radius, storeys, fill = volume.bodies(f)
+    f = storeys.prepare(stepped)
+    rooms, asked, radius, stood, fill = volume.bodies(f)
     hall = [s.name for s in rooms].index("hall")
-    assert storeys[hall] == 2 and set(storeys.tolist()) == {1, 2}, "a hall twice the storey height stands through two"
-    assert (asked * storeys).sum() * fill == pytest.approx(volume.capacity(f).sum())
+    assert stood[hall] == 2 and set(stood.tolist()) == {1, 2}, "a hall twice the storey height stands through two"
+    assert (asked * stood).sum() * fill == pytest.approx(volume.capacity(f).sum())
     assert radius[hall] ** 2 * 3.141592653589793 == pytest.approx(140 * fill, rel=1e-3)   # the plan disc holds the area asked
 
 
@@ -70,7 +70,7 @@ def test_storeys_emerge_balanced_and_the_hard_wishes_fix_theirs(sweep):
 
 
 def test_every_solve_is_whole_and_inside_the_void(stepped, sweep):
-    grounds = field.storey_grounds(stepped)
+    grounds = storeys.storey_grounds(stepped)
     for key, r in sweep.items():
         assert r["checks"]["complete"]["passed"] and r["checks"]["no_overlaps"]["passed"], (key, r["checks"])
         for c in r["cells"]:
@@ -116,7 +116,7 @@ def test_a_moved_body_is_pinned_on_the_storey_it_was_put(stepped, sweep):
 
 def test_wall_node_springs_have_a_direction():
     b = _two_storeys([{"name": n, "area": 40} for n in "abcdefghijkl"])     # twelve bodies, five of them sprung
-    f = field.prepare(b)
+    f = storeys.prepare(b)
     r = float(volume.bodies(f)[2][0])          # all the bodies are the same size
     for seed in range(3):
         p = volume.relax(f, seed, sided=(("a", "+x", "b"), ("a", "ceiling", "c"), ("d", "-y", "e")))
@@ -144,7 +144,7 @@ def test_with_a_path_the_rooms_of_each_storey_line_it():
 @pytest.mark.slow
 @pytest.mark.parametrize("kind", ["power", "slice", "hex"])
 def test_storey_cells_become_a_cell_complex(stepped, kind):
-    f = field.prepare(stepped, 0)
+    f = storeys.prepare(stepped, 0)
     pos = volume.relax(f, 0)
     rep = cells.verify_layout(f.brief, volume.build(f, pos, kind))
     failed = {k: d for k, (p, d) in rep.checks.items() if not p and k in ("built", "cell_count", "no_slivers", "contacts", "dictionaries")}
@@ -154,7 +154,7 @@ def test_storey_cells_become_a_cell_complex(stepped, kind):
 @pytest.mark.slow
 def test_the_sketch_builds_free_cells(stepped, sweep):
     from topologicpy.Topology import Topology
-    f = field.prepare(stepped, 0)
+    f = storeys.prepare(stepped, 0)
     sk = volume.free(f, {n: tuple(v) for n, v in sweep[("power", 0)]["positions"].items()})
     assert not sk["missing"] and sk["volume_off"] < 0.3
     assert sum(p["volume"] for p in sk["pieces"]) == pytest.approx(sk["void_m3"], rel=1e-3), "the pieces fill the void"

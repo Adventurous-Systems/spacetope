@@ -1,0 +1,54 @@
+# A hospital of four storeys: arriving, diagnosis and services on the ground, surgery above them, and a recovery unit on each of the two
+# storeys over surgery. Arrival and pharmacy are small and share a corridor. Surgery is wider than what is under it, so it may hang over.
+name: hospital
+level_height: 4.2
+site: {north: 0}
+void: {blocks: [{boundary: [[0, 0], [110, 0], [110, 110], [0, 110]], levels: [0, 3]}]}
+circulation:
+  corridor: {w: 3.0}
+  stairs: [{name: stair_1, w: 5.6, l: 3.2}, {name: stair_2, w: 5.6, l: 3.2}]
+  lifts: [{name: bed_lift_1, w: 2.8, l: 3.2}, {name: bed_lift_2, w: 2.8, l: 3.2}]
+  doors: {room: {w: 1.2, h: 2.1}, stair: {w: 1.2, h: 2.1}, lift: {w: 1.4, h: 2.1}, jamb: 0.1}
+groups:
+  - name: arrival
+    level: 0
+    circulation: shared
+    spaces:
+      - {name: entrance_hall, area: 70, min_width: 6, affinities: [{exterior: true, strength: must}]}
+      - {name: information, area: 12}
+      - {name: cafe, area: 55, affinities: [{exterior: true}]}
+      - {name: public_wc, area: 14, count: 2}
+  - name: pharmacy
+    level: 0
+    circulation: shared
+    spaces:
+      - {name: counter, area: 16}
+      - {name: dispensary, area: 36}
+      - {name: drug_store, area: 18, via: dispensary}
+  - {name: outpatients, unit: outpatients, level: 0}
+  - {name: imaging, unit: imaging, level: 0, affinities: [{near: outpatients}]}
+  - {name: surgery, unit: surgery, level: 1, affinities: [{stack: imaging}]}
+  - name: administration
+    level: 1
+    circulation: shared
+    spaces:
+      - {name: office, area: 18, count: 5, affinities: [{exterior: true}]}
+      - {name: meeting, area: 30, affinities: [{exterior: true}]}
+      - {name: archive, area: 16}
+  - name: services                # planning values of ours, to be checked
+    level: 0
+    corridor: 2.4
+    affinities: [{apart: arrival}]
+    spaces:
+      - {name: kitchen, area: 90, min_width: 6}
+      - {name: cold_store, area: 14, via: kitchen}
+      - {name: receiving, area: 40, affinities: [{exterior: true, strength: must}]}
+      - {name: central_store, area: 70, min_width: 5}
+      - {name: linen, area: 30}
+      - {name: waste, area: 24, affinities: [{exterior: true}]}
+      - {name: plant, area: 110, min_width: 7}
+      - {name: workshop, area: 28}
+      - {name: changing, area: 22, count: 2}
+      - {name: staff_canteen, area: 60, min_width: 5, affinities: [{exterior: true}]}
+  - {name: recovery_a, unit: recovery_unit, level: 2, affinities: [{stack: surgery}]}
+  - {name: recovery_b, unit: recovery_unit, level: 3, affinities: [{stack: recovery_a}]}
