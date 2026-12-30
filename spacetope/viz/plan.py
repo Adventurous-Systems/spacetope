@@ -93,8 +93,54 @@ def group_svg(r: dict, scale: float = 14.0, pad: float = 24.0) -> str:
     return "\n".join(out)
 
 
+def set_svg(r: dict, scale: float = 22.0, pad: float = 24.0) -> str:
+    """A `gather.solve` result, one plan per storey, the ground floor lowest. A space is filled with the colour of the first set it is in, whole
+    sets before loose ones, and carries a dot for every set, so one in several can be told. Walls inside a whole set are thin."""
+    from shapely.geometry import Polygon
+    x0, y0 = min(p[0] for s in r["storeys"] for p in s["ground"]), min(p[1] for s in r["storeys"] for p in s["ground"])
+    w = (max(p[0] for s in r["storeys"] for p in s["ground"]) - x0) * scale + 2 * pad
+    h = (max(p[1] for s in r["storeys"] for p in s["ground"]) - y0) * scale + 2 * pad + 20
+    n = r["levels"]
+    order = sorted(r["sets"], key=lambda s: (s["cohesion"] != "whole", -s["written"]))
+    colour = tints([s["name"] for s in order])
+    w = max(w, 560.0)
+    foot = 22 + 16 * len(order)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{n * h + foot:.0f}" font-family="Helvetica, Arial, sans-serif">'
+           '<rect width="100%" height="100%" fill="#faf7f2"/>']
+    for k in range(n):
+        oy = (n - k) * h - pad
+        at = lambda p: f"{pad + (p[0] - x0) * scale:.1f} {oy - (p[1] - y0) * scale:.1f}"  # noqa: E731
+        path = lambda c: " ".join("M" + " L".join(at(p) for p in ring) + "Z" for ring in [c["ring"], *c.get("holes", [])])  # noqa: E731
+        ground = next(s["ground"] for s in r["storeys"] if s["level"] == k)
+        out.append(f'<path d="M{" L".join(at(p) for p in ground)}Z" fill="none" stroke="#b9b1a5" stroke-width="1" stroke-dasharray="5 4"/>')
+        for c in (c for c in r["cells"] if c["levels"][0] <= k <= c["levels"][1]):
+            mine = [s["name"] for s in order if s["name"] in c["sets"]]
+            fill = "#f3efe8" if c["program"] == "corridor" else FILL[c["program"]] if c["program"] != "room" else colour[mine[0]] if mine else "#dedad2"
+            out.append(f'<path d="{path(c)}" fill="{fill}" fill-rule="evenodd" stroke="#2f2a26" stroke-width="1.4"/>')
+            if c["program"] == "corridor":
+                continue
+            q = Polygon(c["ring"], c.get("holes"))
+            deep = q.buffer(-0.7)
+            q = (max(getattr(deep, "geoms", [deep]), key=lambda g: g.area) if not deep.is_empty else q).representative_point()
+            x, y = (float(v) for v in at((q.x, q.y)).split())
+            for i, line in enumerate(c["name"].split("_")):
+                out.append(f'<text x="{x:.1f}" y="{y + 9 * i:.1f}" font-size="9" text-anchor="middle" fill="#1d1a17">{line}</text>')
+            for i, name in enumerate(mine):
+                out.append(f'<circle cx="{x + 9 * (i - (len(mine) - 1) / 2):.1f}" cy="{y - 13:.1f}" r="3.4" fill="{colour[name]}" stroke="#2f2a26" stroke-width="0.8"/>')
+        out.append(f'<text x="{pad}" y="{(n - k - 1) * h + 16:.0f}" font-size="13" fill="#1d1a17">storey {k}</text>')
+    for i, s in enumerate(order):
+        y = n * h + 14 + 16 * i
+        many = len(s["pieces"])
+        says = f'{s["name"]}: {len(s["spaces"])} spaces, {s["cohesion"]}, {many} {"body" if many == 1 else "bodies"}' + (", broken" if s["met"] is False else "")
+        out.append(f'<circle cx="{pad + 5}" cy="{y - 4:.0f}" r="5" fill="{colour[s["name"]]}" stroke="#2f2a26" stroke-width="0.8"/>'
+                   f'<text x="{pad + 16}" y="{y:.0f}" font-size="12" fill="#1d1a17">{says}</text>')
+    out.append("</svg>")
+    return "\n".join(out)
+
+
 def write_svg(solves: list[dict], path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(group_svg(solves[0]) if solves[0].get("kind") == "wings" else svg(solves))
+    drawn = {"wings": group_svg, "sets": set_svg}.get(solves[0].get("kind"))
+    path.write_text(drawn(solves[0]) if drawn else svg(solves))
     return path

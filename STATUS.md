@@ -80,6 +80,10 @@ turned or mirrored to the envelope-fitting symmetry that best meets its facade w
 plans the pass only chooses the side of the corridor; moving rooms across it is not built. Mirror images count
 as duplicates, so a brief can return fewer distinct options.
 
+2026-12-30, M49 J: **sets** of spaces, which may overlap, loose or whole (`spacetope/sets.py`), and a general solver for them: units shared out by
+annealing (`partition.py`), walls moved by linear programmes (`slide.py`), circulation found and not given (`gather.py`). `cells.check_sets` proves
+every set in topologic. The departments of M49 C stay as an optional template. Measurements and limits: `docs/M49.md` part J.
+
 2026-12-30, M49 A: the `field` mode is gone (command, API, canvas, briefs). `volume` keeps its results exactly: 210 solves
 compared before and after. Then M49 C: `groups` in the brief, departments as
 wings off a street, each one maximal cell in topologic; unit types for hospitals in `units/`; briefs in `fixtures/groups/` (`docs/M49.md`).

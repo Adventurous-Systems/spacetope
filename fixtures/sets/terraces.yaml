@@ -1,0 +1,30 @@
+# Whole sets over three storeys of a void that steps back. A set may climb: its spaces may join through a floor. P and Q share two spaces,
+# Q and R one; T is loose.
+name: terraces
+level_height: 3.3
+void:
+  blocks:
+    - {boundary: [[0, 0], [30, 0], [30, 18], [0, 18]], levels: [0, 0]}
+    - {boundary: [[0, 0], [22, 0], [22, 18], [0, 18]], levels: [1, 1]}
+    - {boundary: [[0, 0], [14, 0], [14, 18], [0, 18]], levels: [2, 2]}
+spaces:
+  - {name: p1, area: 60, tags: [T], affinities: [{ground: true, strength: must}]}
+  - {name: p2, area: 30}
+  - {name: p3, area: 24}
+  - {name: p4, area: 36}
+  - {name: pq1, area: 40}
+  - {name: pq2, area: 20, tags: [T]}
+  - {name: q1, area: 28}
+  - {name: q2, area: 45, tags: [T]}
+  - {name: q3, area: 18}
+  - {name: qr, area: 32}
+  - {name: r1, area: 26, affinities: [{top: true, strength: must}]}
+  - {name: r2, area: 38, tags: [T]}
+  - {name: r3, area: 22}
+  - {name: n1, area: 50, affinities: [{ground: true, strength: should}]}
+  - {name: n2, area: 16, tags: [T]}
+  - {name: n3, area: 24}
+sets:
+  - {name: P, spaces: [p1, p2, p3, p4, pq1, pq2], cohesion: whole}
+  - {name: Q, spaces: [q1, q2, q3, pq1, pq2, qr], cohesion: whole}
+  - {name: R, spaces: [r1, r2, r3, qr], cohesion: whole}

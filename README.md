@@ -355,9 +355,28 @@ placement.
 | `three_levels_core`, `apartments_four_levels` | 15, 14 | 3, 4 |
 | `small_hospital`, `school_three_levels` | 51, 64 | 2, 3 |
 
-### Departments
+### Sets of spaces
 
-A brief may group its rooms. A group is a department: one connected solid with its own corridor, or a small one that shares.
+Spaces can belong together because they share something: quiet, wet, used at night, a client's own list. That is a set, and a space may be in several.
+
+```yaml
+spaces:
+  - {name: s4, area: 18, tags: [quiet, light]}                  # every tag is a set
+sets:
+  - {name: quiet_light, all: [quiet, light]}                    # any, all, not: the algebra of tags and earlier sets
+  - {name: A, spaces: [a1, a2, ab], cohesion: whole}            # one maximal cell
+  - {name: B, spaces: [b1, b2, ab], cohesion: whole}            # ab is in both, so it stands where A and B meet
+```
+
+A set is **loose** (it may be in many places) unless it is **whole** (one connected solid, over any number of storeys): because it says so, or because
+its contacts and affinities already join all its spaces. Nothing else is given: no corridor type, no wings. `spacetope volume
+fixtures/sets/ring.yaml --svg ring.svg --build` shares the void out among the spaces, finds the circulation they need, gives them their areas and asks
+topologic for the maximal cells of every set. `--kind sets` reads any void brief this way. In the browser: **volume**, then a brief under `sets/`, or the
+button `sets`. How it works and what it cannot do: `docs/M49.md` part J.
+
+### The wing template: departments
+
+An optional template for large buildings made of departments. A brief may group its rooms. A group is a department: one connected solid with its own corridor, or a small one that shares.
 
 ```yaml
 groups:
@@ -396,8 +415,7 @@ spaces:
 | `grid` | rectangles on a square module |
 | `hex` | honeycomb |
 
-Filling the void stretches the rooms, often by a third or more. Grouping small cells into rooms of the right size is the
-next step: `docs/M49.md`.
+Filling the void stretches the rooms, often by a third or more. `--kind sets` gives them the size they ask and leaves spare ground empty.
 
 Any ordinary brief works too: its corridor becomes a path and its envelope a void sized to the rooms, and
 `--write F.yaml` saves the converted brief (all the fixtures are in `fixtures/volume/`).

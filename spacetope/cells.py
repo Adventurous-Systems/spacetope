@@ -105,6 +105,27 @@ def maximal(cc, key: str = "group") -> dict[str, list]:
     return out
 
 
+def check_sets(brief: Brief, sets: list, r: "RealisedLayout") -> tuple[bool, str, dict[str, object]]:
+    """Every set in the kernel's words (M49 J). A space may be in several sets, so each set has a key of its own on its cells, and the maximal
+    cells are asked for once per set. They must be the bodies `sets.pieces` measured, with the same volumes; a set that must be whole is one.
+    (passed, detail, name -> solid; the bodies of a set in several are `name 1`, `name 2`, ...)."""
+    from .sets import members_in, pieces
+    bad, solids = [], {}
+    for s in sets:
+        if not members_in(s, brief, r.layout):
+            continue
+        got = sorted((c for c in maximal(r.cc, f"set {s.name}").get(s.name, [])), key=Cell.Volume, reverse=True)
+        want = sorted((sum(r.layout[n].volume for n in p) / 1e9 for p in pieces(s, brief, r.table)), reverse=True)
+        if len(got) != len(want):
+            bad.append(f"{s.name} is {len(got)} solids, {len(want)} measured")
+        elif any(abs(Cell.Volume(c) - v) > 1e-4 + 1e-6 * v for c, v in zip(got, want)):
+            bad.append(f"the solids of {s.name} do not have the volume of its spaces")
+        elif s.whole and s.strength == "must" and len(got) > 1:
+            bad.append(f"{s.name} must be one solid and is {len(got)}")
+        solids.update({s.name if len(got) == 1 else f"{s.name} {i + 1}": c for i, c in enumerate(got)})
+    return not bad, "; ".join(bad[:3]) or f"{len(sets)} sets, each the maximal cells it was measured to be", solids
+
+
 def check_groups(brief: Brief, groups: dict, r: "RealisedLayout") -> tuple[bool, str, dict[str, object]]:
     """Every group must come out of the kernel as one maximal cell with the volume of its rooms and its corridor.
     (passed, detail, group path -> its solid)."""
@@ -161,8 +182,14 @@ def realise_layout(brief: Brief, layout: Layout) -> RealisedLayout:
     t0 = time.perf_counter()
     lay = conform(layout)
     cells, selectors = [], []
+    marks: dict[str, dict] = {}         # a key for every set a space is in
+    if brief.sets:
+        from . import sets as _sets
+        for s in _sets.read(brief)[0]:
+            for n in _sets.members_in(s, brief, lay):
+                marks.setdefault(n, {})[f"set {s.name}"] = s.name
     for name, p in lay.items():
-        d = cell_dictionary(brief, name, p)
+        d = {**cell_dictionary(brief, name, p), **marks.get(name, {})}
         cells.append(prism_cell(name, p, d))
         q = p.poly.representative_point()
         sel = Vertex.ByCoordinates(round(q.x / 1000, 6), round(q.y / 1000, 6), round((p.z0 + p.z1) / 2000, 6))
@@ -288,8 +315,8 @@ def verify_layout(brief: Brief, layout: Layout) -> LayoutReport:
     return LayoutReport(all(p for p, _ in checks.values()), checks, r)
 
 
-def save_solids(r: RealisedLayout, solids: dict, stem) -> dict[str, str]:
-    """`STEM.rooms.brep`, the complex with a cell per room; `STEM.groups.brep`, the outermost groups as solids; and `STEM.groups.json`, which
+def save_solids(r: RealisedLayout, solids: dict, stem, what: str = "groups") -> dict[str, str]:
+    """`STEM.rooms.brep`, the complex with a cell per room; `STEM.groups.brep` (or `what`), the outermost groups or the sets as solids; and `STEM.groups.json`, which
     names both in file order, because a BREP keeps no dictionaries."""
     import json
     from pathlib import Path
@@ -298,7 +325,7 @@ def save_solids(r: RealisedLayout, solids: dict, stem) -> dict[str, str]:
     stem.parent.mkdir(parents=True, exist_ok=True)
     tops = {k: v for k, v in solids.items() if "/" not in k}
     out = {}
-    for part, topology in (("rooms", r.cc), ("groups", Cluster.ByTopologies(list(tops.values())) if len(tops) > 1 else next(iter(tops.values()), None))):
+    for part, topology in (("rooms", r.cc), (what, Cluster.ByTopologies(list(tops.values())) if len(tops) > 1 else next(iter(tops.values()), None))):
         if topology is not None:
             path = f"{stem}.{part}.brep"
             if not Topology.ExportToBREP(topology, path, overwrite=True):
@@ -306,6 +333,6 @@ def save_solids(r: RealisedLayout, solids: dict, stem) -> dict[str, str]:
             out[part] = path
     named = lambda ts: [{"name": k, "at": [round(v, 4) for v in Vertex.Coordinates(Topology.InternalVertex(c, silent=True))],  # noqa: E731
                          "volume": round(Cell.Volume(c), 4)} for k, c in ts]
-    path = f"{stem}.groups.json"
-    Path(path).write_text(json.dumps({"rooms": named(zip(r.names, r.cells)), "groups": named(tops.items())}, indent=1))
+    path = f"{stem}.{what}.json"
+    Path(path).write_text(json.dumps({"rooms": named(zip(r.names, r.cells)), what: named(tops.items())}, indent=1))
     return {**out, "names": path}

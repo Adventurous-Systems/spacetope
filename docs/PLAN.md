@@ -943,9 +943,9 @@ for them on the canvas yet. The void is a stack of outlines; a general mesh is n
 - A should-wish between rooms on opposite sides of the path cannot be met and is reported as missed.
 - The field route does not hand its emergent contacts to `beam`/`cpsat` yet; that bridge is the next step.
 
-### 4.12 M49 — Volume from grouped cells (started 2026-12-30)
+### 4.12 M49 — Volume from sets of cells (started 2026-12-30)
 
-Small exact units are grouped into rooms of any outline, rooms into departments, and circulation is a group as well;
+Small exact units are shared out among rooms and circulation; rooms belong to sets, which may overlap and are loose or whole;
 `Topology.MaximalCells` is the kernel's witness. Design, measurements, gates and order: `docs/M49.md`.
 
 | Part | What | Status |
@@ -1070,6 +1070,7 @@ Small exact units are grouped into rooms of any outline, rooms into departments,
 | 2026-12-30 | **M16 stays closed.** Its test of the gap to the beam is measured with the checks it was written for | The annealer keeps only plans that pass the pre-check, so with `required_contacts` it searches on until every contact is made: `eight_rooms_corridor` now gives 4 plans on each of three seeds, adjacency 1.0. Sizes are still behind (deviation 0.003 to 0.009, the beam 0.0), and `clinic` and `house_ground` still give nothing |
 | 2026-12-30 | **`field` removed; `volume` is rebuilt on grouped cells (M49)**, before M31 C3. Departments enter the brief as `groups` | The architect found the field plans poor. In `volume`, 98 of 189 solves pass and rooms are 38 to 60 % off their areas, because the void is filled by stretching rooms; in a prototype that groups units and gives the spare ground to circulation, 18 to 21 of 22 rooms are within 10 %. Doors and windows then need writing once, for walls of any direction |
 | 2026-12-30 | **Every group is one maximal cell; small groups may share a corridor; storeys may hang over** (architect). Departments are laid out as wings of exact rectangles, not by the search over small units | Rooms get exactly their area and bend round what stands in their corner, and a wing takes 1 to 3 s. The overhang is reported, not limited |
+| 2026-12-30 | **Sets, not departments** (architect): a set is spaces that share a property, a space may be in several, loose sets are tolerated and some must be whole. Circulation follows from what must be reached | The wing layout knew one building type. One key per set gives overlapping maximal cells from one complex. The search over units, set aside for M49 C, is right once walls can slide afterwards: the units decide who touches whom, linear programmes decide the sizes |
 
 ## 6. Open questions (answer as they become blocking)
 

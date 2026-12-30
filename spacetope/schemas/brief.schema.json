@@ -386,6 +386,56 @@
    "maximum": 4,
    "description": "how many ways of growing the beam tries, its own first"
   },
+  "sets": {
+   "type": "array",
+   "description": "sets of spaces that share something; a space may be in several, and every tag is a set already (docs/M49.md). Read by the volume command",
+   "items": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "spaces": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "names of spaces; `circulation` stands for all corridors, stairs and lifts"
+     },
+     "any": {
+      "description": "tags or earlier sets: spaces in any of them"
+     },
+     "all": {
+      "description": "tags or earlier sets: only spaces in all of them"
+     },
+     "not": {
+      "description": "tags or earlier sets: no space in any of them"
+     },
+     "cohesion": {
+      "enum": [
+       "whole",
+       "loose"
+      ],
+      "description": "whole: one maximal cell; loose: any number. When absent, whole if contacts and affinities join all its spaces, else loose"
+     },
+     "near": {
+      "type": "boolean",
+      "description": "its spaces ask to be near each other, so it should be whole"
+     },
+     "strength": {
+      "enum": [
+       "must",
+       "should"
+      ],
+      "description": "of being whole"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
   "groups": {
    "type": "array",
    "description": "departments: rooms that belong together, each one connected solid (docs/M49.md). Read by the volume command",

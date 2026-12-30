@@ -1,0 +1,18 @@
+# Two whole sets that share two spaces. The shared ones have to stand where A and B meet.
+name: overlap
+level_height: 3.2
+void: {blocks: [{boundary: [[0, 0], [24, 0], [24, 16], [0, 16]], levels: [0, 0]}]}
+spaces:
+  - {name: a1, area: 24}
+  - {name: a2, area: 18}
+  - {name: a3, area: 30}
+  - {name: ab1, area: 20}
+  - {name: ab2, area: 16}
+  - {name: b1, area: 24}
+  - {name: b2, area: 28}
+  - {name: b3, area: 14}
+  - {name: c1, area: 18}
+  - {name: c2, area: 22}
+sets:
+  - {name: A, spaces: [a1, a2, a3, ab1, ab2], cohesion: whole}
+  - {name: B, spaces: [b1, b2, b3, ab1, ab2], cohesion: whole}

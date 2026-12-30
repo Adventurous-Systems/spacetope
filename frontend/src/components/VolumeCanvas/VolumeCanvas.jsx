@@ -10,8 +10,9 @@ import './VolumeCanvas.css';
 const up = (x, y, z) => [x, z, -y];
 const FILL = { room: '#c8703f', corridor: '#74c2cc', stair: '#3d8f9a', elevator: '#756bb1' };
 export const TINT = ['#e2a07a', '#8fb996', '#d8c26a', '#9fb4d9', '#d79ab5', '#b7a58c', '#93c9c4', '#c3a6dd', '#c9d08a', '#e6b8a2', '#8aa6a3', '#b58ea0'];
-/** department -> colour, in the order the brief lists them */
-export const tints = (result) => Object.fromEntries((result.groups || []).filter((g) => !g.parent).map((g, i) => [g.name, TINT[i % TINT.length]]));
+/** set or department -> colour: whole sets first, then in the order the brief lists them */
+export const ordered = (result) => [...(result.sets || [])].sort((a, b) => (a.cohesion !== 'whole') - (b.cohesion !== 'whole'));
+export const tints = (result) => Object.fromEntries((result.kind === 'sets' ? ordered(result) : (result.groups || []).filter((g) => !g.parent)).map((g, i) => [g.name, TINT[i % TINT.length]]));
 
 function Cell({ cell, H, dim, color, lit }) {
   const geometry = useMemo(() => {
@@ -57,6 +58,7 @@ function Scene() {
   const { select, moveBody } = useVolumeStore.getState();
   const H = result.level_height;
   const tint = tints(result);
+  const rank = result.kind === 'sets' ? ordered(result).map((q) => q.name) : [];
   const storey = useVolumeStore((s) => s.storey);
   const shown = result.cells.filter((c) => storey === null || (c.levels[0] <= storey && c.levels[1] >= storey));
   const at = Object.fromEntries(result.bodies.map((b) => [b.name, up(b.x, b.y, b.z)]));
@@ -66,6 +68,11 @@ function Scene() {
         <Line key={`${s.level}-${t}`} points={[...s.ground, s.ground[0]].map((p) => up(p[0], p[1], (s.level + t) * H))} color="#8a8378" lineWidth={1} />
       )))}
       {show.cells && shown.map((c) => {
+        if (result.kind === 'sets') {
+          const mine = rank.filter((q) => c.sets.includes(q));
+          return <Cell key={c.name} cell={c} H={H} dim={selected !== null && !mine.includes(selected)}
+                       color={c.program !== 'room' ? (c.program === 'corridor' ? '#f4efe6' : undefined) : mine.includes(selected) ? tint[selected] : tint[mine[0]] || '#dedad2'} />;
+        }
         const top = (c.group || '').split('/')[0];
         return <Cell key={c.name} cell={c} H={H} dim={show.bodies && result.bodies.length > 0} color={c.program === 'corridor' && top ? '#f4efe6' : tint[top]}
                      lit={selected !== null && (c.group === selected || top === selected)} />;
@@ -82,12 +89,13 @@ function Scene() {
 
 export default function VolumeCanvas() {
   const s = useVolumeStore();
-  const grouped = s.result?.kind === 'wings';
+  const grouped = s.result?.kind === 'wings' || s.result?.kind === 'sets';
+  const fixed = s.brief?.groups?.length > 0 || s.brief?.sets?.length > 0;      // the brief itself says how it is laid out
   useEffect(() => { s.loadFixtures(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { window.__volume = { bodies: s.result?.bodies?.length || 0, cells: s.result?.cells?.length || 0, groups: s.result?.groups?.length || 0 }; }, [s.result]);
+  useEffect(() => { window.__volume = { bodies: s.result?.bodies?.length || 0, cells: s.result?.cells?.length || 0, groups: s.result?.groups?.length || 0, sets: s.result?.sets?.length || 0 }; }, [s.result]);
   // look at the middle of the void; nothing in the scene is moved, so a body's handle sits on the body
   const target = useMemo(() => {
-    const g = grouped ? s.result.cells.flatMap((c) => c.ring) : s.result?.ground;     // a building of departments leaves much of its void empty
+    const g = grouped ? s.result.cells.flatMap((c) => c.ring) : s.result?.ground;     // a building of sets or departments leaves much of its void empty
     if (!g) return [0, 0, 0];
     const xs = g.map((q) => q[0]); const ys = g.map((q) => q[1]);
     return [(Math.min(...xs) + Math.max(...xs)) / 2, (s.result.levels * s.result.level_height) / 2, -(Math.min(...ys) + Math.max(...ys)) / 2];
@@ -104,7 +112,7 @@ export default function VolumeCanvas() {
           <option value="">void brief…</option>
           {s.fixtures.map((f) => <option key={f.name} value={f.name}>{f.name} ({f.spaces} rooms)</option>)}
         </select>
-        {!grouped && ['voronoi', 'power', 'slice', 'grid', 'hex'].map((k) => (
+        {!fixed && ['voronoi', 'power', 'slice', 'grid', 'hex', 'sets'].map((k) => (
           <button key={k} className={k === s.kind ? 'primary' : ''} disabled={!s.brief} onClick={() => s.setKind(k)} data-testid={`vkind-${k}`}>{k}</button>
         ))}
         <label>seed <input type="number" value={s.seed} min={0} style={{ width: 48 }} onChange={(e) => s.setSeed(parseInt(e.target.value, 10) || 0)} /></label>

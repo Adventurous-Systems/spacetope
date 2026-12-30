@@ -20,7 +20,7 @@ const useVolumeStore = create((set, get) => ({
   pins: [],
   scales: {},
   selected: null,
-  storey: null,           // departments: one storey shown alone, or null for all
+  storey: null,           // sets and departments: one storey shown alone, or null for all
   show: { bodies: true, cells: true, springs: true },
   busy: false,
   queued: null,
@@ -43,7 +43,7 @@ const useVolumeStore = create((set, get) => ({
     if (!brief) return;
     set({ busy: true, error: null });
     try {
-      const start = fresh ? null : positions || result?.positions || null;
+      const start = fresh || !Object.keys(result?.positions || {}).length ? positions : positions || result.positions;
       const out = await post('/api/volume/solve', { brief, kind, seed, relax, positions: start, pins: start ? pins : [], scales });
       set({ result: out, sketch: null });
     } catch (e) { set({ error: e.message }); }
@@ -51,7 +51,7 @@ const useVolumeStore = create((set, get) => ({
     set({ busy: false, queued: null });
     if (queued) get().solve(queued);
   },
-  setKind: (kind) => { set({ kind }); get().solve({ relax: false }); },
+  setKind: (kind) => { set({ kind, selected: null, storey: null }); get().solve(kind === 'sets' ? { fresh: true } : { relax: false }); },
   setSeed: (seed) => { set({ seed, pins: [] }); get().solve({ fresh: true }); },
   select: (selected) => set({ selected }),
   setStorey: (storey) => set({ storey }),

@@ -236,7 +236,8 @@ def get_option(job_id: str, index: int) -> dict:
 # ----------------------------------------------------------------------------- bodies in a void (M29)
 
 VOLUME_FIXTURES = FIXTURES / "volume"
-GROUP_FIXTURES = FIXTURES / "groups"     # briefs of departments (M49 C), listed after the others as groups/<name>
+GROUP_FIXTURES = FIXTURES / "groups"     # the wing template (M49 C), listed last as groups/<name>
+SET_FIXTURES = FIXTURES / "sets"         # briefs of sets (M49 J), listed first as sets/<name>
 
 
 def _volume_brief(body: dict) -> Brief:
@@ -260,16 +261,18 @@ class VolumeSolveRequest(BaseModel):
 def volume_fixtures() -> list[dict]:
     from spacetope.groups import expand
     plain = [{"name": Brief.from_path(p).name, "spaces": len(Brief.from_path(p).spaces)} for p in sorted(VOLUME_FIXTURES.glob("*.yaml"))]
-    return plain + [{"name": f"groups/{p.stem}", "spaces": len(expand(Brief.from_path(p))[0].spaces), "groups": len(Brief.from_path(p).groups)}
+    sets = [{"name": f"sets/{p.stem}", "spaces": len(Brief.from_path(p).spaces), "sets": len(Brief.from_path(p).sets)} for p in sorted(SET_FIXTURES.glob("*.yaml"))]
+    return sets + plain + [{"name": f"groups/{p.stem}", "spaces": len(expand(Brief.from_path(p))[0].spaces), "groups": len(Brief.from_path(p).groups)}
                     for p in sorted(GROUP_FIXTURES.glob("*.yaml"))]
 
 
-@app.get("/api/volume/fixtures/groups/{name}")
-def group_fixture(name: str) -> dict:
-    p = GROUP_FIXTURES / f"{name}.yaml"
-    if not p.exists() or p.parent != GROUP_FIXTURES:
+@app.get("/api/volume/fixtures/{folder}/{name}")
+def folder_fixture(folder: str, name: str) -> dict:
+    base = {"groups": GROUP_FIXTURES, "sets": SET_FIXTURES}.get(folder)
+    p = base / f"{name}.yaml" if base else None
+    if p is None or not p.exists() or p.parent != base:
         raise HTTPException(404, "unknown fixture")
-    return {**Brief.from_path(p).to_dict(), "name": f"groups/{name}"}
+    return {**Brief.from_path(p).to_dict(), "name": f"{folder}/{name}"}
 
 
 @app.get("/api/volume/fixtures/{name}")
@@ -285,11 +288,11 @@ def volume_solve(req: VolumeSolveRequest) -> dict:
     """One state of the contraption: bodies, springs, storey cells, readings. No kernel."""
     from spacetope import storeys, volume
     from spacetope.tessellate import KINDS
-    if req.kind not in KINDS:
-        raise HTTPException(422, f"unknown tessellation {req.kind}; choose from {list(KINDS)}")
+    if req.kind not in (*KINDS, "sets"):
+        raise HTTPException(422, f"unknown tessellation {req.kind}; choose from {[*KINDS, 'sets']}")
     try:
         return volume.solve(_volume_brief(req.brief), req.kind, req.seed, positions=req.positions, pins=tuple(req.pins),
-                            scales=req.scales, relaxed=req.relax)
+                            scales=req.scales, relaxed=req.relax, workers=4)
     except storeys.VolumeInvalid as e:
         raise HTTPException(422, {"message": "invalid brief", "problems": [p.to_dict() for p in e.problems]})
 
@@ -300,8 +303,8 @@ async def volume_free(req: VolumeSolveRequest) -> dict:
     from types import SimpleNamespace
     from spacetope import storeys, volume
     brief = _volume_brief(req.brief)
-    if brief.groups:
-        raise HTTPException(422, "a brief with groups has no bodies to sketch from")
+    if brief.groups or brief.sets:
+        raise HTTPException(422, "a brief with sets or groups has no bodies to sketch from")
     if not req.positions:
         raise HTTPException(422, "send the bodies' positions")
 

@@ -1,0 +1,27 @@
+import { test, expect } from '@playwright/test';
+
+// M49 J: a brief of sets. A space can be in several; every set lists the bodies it makes and lights all its spaces.
+test('sets are laid out, listed and lit', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('mode-volume').click();
+  await page.getByTestId('volume-fixture').selectOption('sets/overlap');
+  await expect(page.getByTestId('set-verdict')).toHaveText('passes', { timeout: 45_000 });
+  await expect(page.getByTestId('set-row')).toHaveCount(2);
+  await expect(page.getByTestId('set-row').first()).toContainText('whole · 5 spaces · 1 body');
+  await expect(page.getByTestId('atom-row')).toContainText('A ∩ B: ab1, ab2');
+  await page.getByTestId('set-row').first().click();
+  await expect(page.getByTestId('set-row').first()).toHaveClass(/primary/);
+  await expect(page.getByTestId('volume-error')).toHaveCount(0);
+});
+
+test('any void brief can be read as sets, and read back', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('mode-volume').click();
+  await page.getByTestId('volume-fixture').selectOption('affinity_play');
+  await expect(page.getByTestId('body-name').first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('vkind-sets').click();
+  await expect(page.getByTestId('set-row')).toHaveCount(2, { timeout: 45_000 });
+  await page.getByTestId('vkind-power').click();
+  await expect(page.getByTestId('body-name').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('volume-error')).toHaveCount(0);
+});

@@ -1,0 +1,21 @@
+# Three whole sets in a ring: each shares one space with each other, and one space is in all three.
+name: ring
+level_height: 3.2
+void: {blocks: [{boundary: [[0, 0], [26, 0], [26, 20], [0, 20]], levels: [0, 0]}]}
+spaces:
+  - {name: a1, area: 22}
+  - {name: a2, area: 26}
+  - {name: b1, area: 24}
+  - {name: b2, area: 20}
+  - {name: c1, area: 28}
+  - {name: c2, area: 18}
+  - {name: ab, area: 16}
+  - {name: bc, area: 18}
+  - {name: ca, area: 20}
+  - {name: abc, area: 24}
+  - {name: x1, area: 14}
+  - {name: x2, area: 30}
+sets:
+  - {name: A, spaces: [a1, a2, ab, ca, abc], cohesion: whole}
+  - {name: B, spaces: [b1, b2, ab, bc, abc], cohesion: whole}
+  - {name: C, spaces: [c1, c2, bc, ca, abc], cohesion: whole}

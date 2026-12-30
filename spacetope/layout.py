@@ -268,6 +268,7 @@ class Table:
         g = self._walks.get(id(brief))
         if g is None:
             g = self._walks[id(brief)] = (self._group_graph(brief) if brief.groups
+                                          else self._path_graph(brief) if brief.sets
                                           else self._door_graph(brief) if brief.circulation
                                           else self._path_graph(brief) if getattr(brief, "paths", None)
                                           else self._access_graph(brief))
@@ -297,11 +298,11 @@ class Table:
         return g
 
     def _path_graph(self, brief: Brief) -> nx.Graph:
-        """Field briefs: a room opens onto a path cell through a door-wide wall, path cells open onto each other,
-        and two rooms are joined only where the brief asks for that contact."""
+        """Briefs with paths or sets: a room opens onto a path cell through a door-wide wall, path cells open onto each other,
+        and two rooms are joined only where the brief asks for that contact or enters one through the other (`via`)."""
         spec = door_spec(brief)
         need = to_mm(spec["room"]["w"] + 2 * spec["jamb"])
-        required = brief.required_pairs()
+        required = brief.required_pairs() | {frozenset((s.name, s.wishes["via"])) for s in brief.spaces if s.wishes.get("via")}
         g = nx.Graph()
         g.add_nodes_from(self.names)
         for pair in self._lat:

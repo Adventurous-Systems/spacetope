@@ -1,0 +1,29 @@
+# Sets as properties. Every tag is a set. `quiet`, `light` and `loud` only say what spaces have in common, so they are loose; `wet` is whole because
+# its affinity asks its spaces to touch; `evening` says near: true; `day` is written with the algebra of the others; `core` counts the circulation in.
+name: properties
+level_height: 3.4
+site: {north: 0, hemisphere: N}
+void: {blocks: [{boundary: [[0, 0], [26, 0], [26, 18], [0, 18]], levels: [0, 1]}]}
+spaces:
+  - {name: s1, area: 40, tags: [loud, late], affinities: [{ground: true, strength: must}]}
+  - {name: s2, area: 24, tags: [loud, late]}
+  - {name: s3, area: 30, tags: [light], affinities: [{exterior: true, strength: must}]}
+  - {name: s4, area: 18, tags: [quiet, light], affinities: [{exterior: true, strength: must}]}
+  - {name: s5, area: 18, tags: [quiet, light], affinities: [{exterior: true, strength: must}]}
+  - {name: s6, area: 36, tags: [quiet, light], affinities: [{facade: N, strength: should}]}
+  - {name: s7, area: 12, tags: [wet, late]}
+  - {name: s8, area: 12, tags: [wet]}
+  - {name: s9, area: 16, tags: [wet, quiet]}
+  - {name: s10, area: 22}
+  - {name: s11, area: 28, tags: [loud]}
+  - {name: s12, area: 14, tags: [late]}
+  - {name: s13, area: 20, tags: [quiet]}
+  - {name: s14, area: 26}
+affinities:
+  - {tag: wet, rule: cluster, strength: should, weight: 2}
+  - {tags: [quiet, loud], rule: apart, strength: should}
+sets:
+  - {name: evening, any: [late], near: true}
+  - {name: day, not: [evening]}
+  - {name: quiet_light, all: [quiet, light]}
+  - {name: core, spaces: [circulation, s10, s14], cohesion: whole}

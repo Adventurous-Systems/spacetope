@@ -1,5 +1,5 @@
 import useVolumeStore from '../../stores/volumeStore';
-import { tints } from './VolumeCanvas';
+import { ordered, tints } from './VolumeCanvas';
 import './VolumeCanvas.css';
 
 const SCORES = [['affinity', 'wishes met'], ['share_deviation', 'share off'], ['storey_balance', 'storey off'], ['compactness', 'compact'],
@@ -48,6 +48,35 @@ function GroupPanel({ result, selected, select }) {
   );
 }
 
+/** Right-hand side for a brief of sets: the checks, and every set with the bodies it makes. A space in several sets lights with each. */
+function SetPanel({ result, selected, select }) {
+  const tint = tints(result);
+  const failed = Object.entries(result.checks).filter(([, c]) => !c.passed);
+  const shared = result.atoms.filter((a) => a.sets.length > 1);
+  return (
+    <div className="gallery" data-testid="volume-panel">
+      <h3>Readings</h3>
+      <div className="card card--current">
+        <div className="card__head"><span>sets · seed {result.seed}</span><span className="card__sig" data-testid="set-verdict">{result.ok ? 'passes' : 'fails a check'}</span></div>
+        {GROUP_SCORES.map(([k, label]) => <Bar key={k} k={k} label={label} value={result.scores[k]} />)}
+        {failed.map(([k, c]) => <div key={k} className="card__unmet">{k}: {c.detail}</div>)}
+        {result.warnings.map((w) => <div key={w.message} className="card__unmet">{w.message}</div>)}
+      </div>
+      <h3>Sets</h3>
+      {ordered(result).map((q) => (
+        <button key={q.name} className={`volume__group${q.name === selected ? ' primary' : ''}`} title={q.why} onClick={() => select(q.name === selected ? null : q.name)} data-testid="set-row">
+          <span className="volume__swatch" style={{ background: tint[q.name] }} />{q.name.replace(/_/g, ' ')}
+          <small>{q.cohesion} · {q.spaces.length} spaces · {q.pieces.length} {q.pieces.length === 1 ? 'body' : 'bodies'}{q.met === false ? ' · should be one' : ''}</small>
+        </button>
+      ))}
+      {!result.sets.length && <div className="card__analysis">none: give spaces tags, or write a sets section</div>}
+      <h3>In several sets</h3>
+      {shared.map((a) => <div key={a.sets.join()} className="card__analysis" data-testid="atom-row">{a.sets.join(' ∩ ')}: {a.spaces.join(', ')}</div>)}
+      {!shared.length && <div className="card__analysis">no space</div>}
+    </div>
+  );
+}
+
 /** Right-hand side in volume mode: the readings, the storeys, the selected body's size, and the sketch. */
 export default function VolumePanel() {
   const result = useVolumeStore((s) => s.result);
@@ -58,6 +87,7 @@ export default function VolumePanel() {
   const { select, inflate, shiftStorey, freeSketch } = useVolumeStore.getState();
   if (!result) return <div className="gallery" data-testid="volume-panel"><h3>Volume</h3></div>;
   if (result.kind === 'wings') return <GroupPanel result={result} selected={selected} select={select} />;
+  if (result.kind === 'sets') return <SetPanel result={result} selected={selected} select={select} />;
   const body = result.bodies.find((b) => b.name === selected);
   const cell = result.cells.find((c) => c.name === selected);
   const failed = Object.entries(result.checks).filter(([, c]) => !c.passed);

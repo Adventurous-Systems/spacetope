@@ -399,6 +399,8 @@ def validate_expanded(brief: Brief) -> list[Problem]:
 def prepare(brief: Brief) -> tuple[Brief, list[Problem]]:
     """Validate, expand, validate again. Raises BriefInvalid on any error; returns the expanded brief and warnings."""
     from .affinity import validate as validate_affinities, validate_site  # lazy: affinity imports this module
+    if brief.sets:
+        raise BriefInvalid([Problem("sets", "this brief has sets; lay it out with `spacetope volume` or in the volume mode")])
     if brief.groups:
         raise BriefInvalid([Problem("groups", "this brief has groups (departments); lay it out with `spacetope volume` or in the volume mode")])
     problems = validate_compact(brief) + validate_affinities(brief) + validate_site(brief)
