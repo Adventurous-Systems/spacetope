@@ -1,4 +1,4 @@
-"""Plan drawings of a field solve as SVG: one column per solve, one row per level. No dependencies."""
+"""Plan drawings of a volume solve as SVG: one column per solve, one row per level. No dependencies."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,7 +7,7 @@ FILL = {"room": "#c8703f", "corridor": "#74c2cc", "stair": "#3d8f9a", "elevator"
 
 
 def svg(solves: list[dict], scale: float = 8.0, pad: float = 16.0) -> str:
-    """`solves` are `field.solve` results (or dicts with ground, cells, positions, levels, kind, scores)."""
+    """`solves` are `volume.solve` results (or dicts with ground, cells, positions, levels, kind, scores)."""
     xs = [p[0] for r in solves for p in r["ground"]]
     ys = [p[1] for r in solves for p in r["ground"]]
     x0, y0 = min(xs), min(ys)

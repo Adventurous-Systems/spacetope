@@ -1,5 +1,5 @@
 import useVolumeStore from '../../stores/volumeStore';
-import './FieldCanvas.css';
+import './VolumeCanvas.css';
 
 const SCORES = [['affinity', 'wishes met'], ['share_deviation', 'share off'], ['storey_balance', 'storey off'], ['compactness', 'compact'],
   ['exposure', 'outside wall'], ['regularity', 'regular rooms']];
@@ -47,7 +47,7 @@ export default function VolumePanel() {
         <div className="card" data-testid="body-card">
           <div className="card__head"><span>{body.name.replace(/_/g, ' ')}</span><span className="card__sig">level {body.level}{body.storeys > 1 ? `–${body.level + body.storeys - 1}` : ''}</span></div>
           <div className="card__analysis" data-testid="body-area">{cell ? `${cell.area} m² (asked ${cell.want})` : 'no ground'}</div>
-          <label className="field__slider">size ×{(scales[body.name] || 1).toFixed(2)}
+          <label className="volume__slider">size ×{(scales[body.name] || 1).toFixed(2)}
             <input type="range" min={0.5} max={2.5} step={0.05} defaultValue={scales[body.name] || 1} key={body.name}
                    onMouseUp={(e) => inflate(body.name, parseFloat(e.target.value))} onKeyUp={(e) => inflate(body.name, parseFloat(e.target.value))}
                    data-testid="body-size" />
@@ -56,7 +56,7 @@ export default function VolumePanel() {
           <button onClick={() => shiftStorey(body.name, -1)} data-testid="body-down">storey down</button>
         </div>
       ) : <div className="card__analysis">click a body in the view, or a name below</div>}
-      <div className="field__names">
+      <div className="volume__names">
         {result.bodies.map((b) => (
           <button key={b.name} className={b.name === selected ? 'primary' : ''} onClick={() => select(b.name)} data-testid="body-name">{b.name.replace(/_/g, ' ')}</button>
         ))}

@@ -12,7 +12,7 @@ as a sketch, with free polyhedral cells.
     void: {blocks: [{boundary: [[x, y], ...], levels: [from, to]}, ...]}     # stacked outlines, in metres
 
 `relax` floats the bodies and lets the storeys emerge; `build` cuts storey cells (a `layout.Layout`, so every
-measure, check and option of M25–M27 applies); `solve` is the call the canvas makes; `free` is the sketch mode.
+measure and check of M25 applies); `solve` is the call the canvas makes; `free` is the sketch mode.
 """
 from __future__ import annotations
 
@@ -24,27 +24,27 @@ import shapely
 from shapely.geometry import Point
 
 from . import affinity as _aff
-from . import field as _field
 from . import layout as _layout
+from . import storeys as _st
 from .brief import Brief, Space
-from .field import Field
 from .layout import Layout, Prism
 from .spacegraph import NORMAL
+from .storeys import Storeys
 from .tessellate import Seed, tessellate
 
 FULL = 1.08          # a storey may be asked this much of its ground before a body is sent elsewhere
 
 
-def storeys_of(f: Field, s: Space) -> int:
+def storeys_of(f: Storeys, s: Space) -> int:
     """How many storeys a room stands through: a hall twice the storey height is a double-height room."""
     return max(1, min(f.n, int(round(s.h / f.H))))
 
 
-def capacity(f: Field) -> np.ndarray:
+def capacity(f: Storeys) -> np.ndarray:
     return np.array([f.ground_at(k).difference(f.occupied(k)).area for k in range(f.n)])
 
 
-def bodies(f: Field, scales: dict | None = None) -> tuple[list[Space], np.ndarray, np.ndarray, np.ndarray, float]:
+def bodies(f: Storeys, scales: dict | None = None) -> tuple[list[Space], np.ndarray, np.ndarray, np.ndarray, float]:
     """(rooms, asked plan area with inflation, plan radius, storeys stood through, fill factor). Every body is
     grown by the same factor so that together the storey areas they ask equal the ground the void has."""
     rooms = f.rooms()
@@ -128,9 +128,9 @@ def springs_from_assembly(ag) -> list[tuple[str, str, str]]:
     return [(c.a, c.side_a, c.b) for c in ag.contacts()]
 
 
-def relax(f: Field, seed: int = 0, start: dict | None = None, pins: tuple[str, ...] = (), scales: dict | None = None,
+def relax(f: Storeys, seed: int = 0, start: dict | None = None, pins: tuple[str, ...] = (), scales: dict | None = None,
           sided: tuple = (), iters: int = 300) -> dict[str, tuple[float, float, float]]:
-    """Float the bodies. In plan they behave as the discs of M27 do; in height they are drawn to the middle of a
+    """Float the bodies. In plan they behave as discs; in height they are drawn to the middle of a
     storey, harder as the run cools. Bodies cannot pass through each other, so every few steps a storey that is
     asked for more ground than it has sends the body that loses least by going to a storey with room, and a body
     whose wished neighbours are on another storey may follow them. `must` ground / top wishes fix a storey."""
@@ -274,7 +274,7 @@ def relax(f: Field, seed: int = 0, start: dict | None = None, pins: tuple[str, .
         d = P[:, None, :] - P[None, :, :]
         zs = (a[:, None] + a[None, :]) / (c[:, None] + c[None, :])       # a lens is a sphere once z is stretched
         dm = np.sqrt(d[..., 0] ** 2 + d[..., 1] ** 2 + (d[..., 2] * zs) ** 2) + 1e-9
-        want = _field.PACK * (a[:, None] + a[None, :])
+        want = _st.PACK * (a[:, None] + a[None, :])
         u = d / dm[..., None]
         gap = want - dm
         np.fill_diagonal(gap, 0.0)
@@ -286,7 +286,7 @@ def relax(f: Field, seed: int = 0, start: dict | None = None, pins: tuple[str, .
         plan = np.hypot(d[..., 0], d[..., 1])[..., None] + 1e-9
         move[:, :2] -= 0.08 * (stack[..., None] * d[..., :2]).sum(axis=1)               # stacks line up in plan
         for i, nrm, j in side_springs:                                                  # wall node to wall node
-            ext = np.array([a[i] + a[j], a[i] + a[j], c[i] + c[j]]) * np.abs(nrm) * _field.PACK
+            ext = np.array([a[i] + a[j], a[i] + a[j], c[i] + c[j]]) * np.abs(nrm) * _st.PACK
             err = (P[j] - P[i]) - nrm * ext.sum()
             move[i] += 0.15 * err
             move[j] -= 0.15 * err
@@ -310,32 +310,31 @@ def relax(f: Field, seed: int = 0, start: dict | None = None, pins: tuple[str, .
     return {nm: (round(float(P[i, 0]), 3), round(float(P[i, 1]), 3), round(float(P[i, 2]), 3)) for i, nm in enumerate(names)}
 
 
-def settle(f: Field, pos: dict, scales: dict | None = None) -> Field:
-    """The field with every room on the storey its body came to rest on."""
+def settle(f: Storeys, pos: dict, scales: dict | None = None) -> Storeys:
+    """The storeys with every room on the storey its body came to rest on."""
     lv = dict(f.levels)
     for s in f.rooms():
         if s.name in pos:
             st = storeys_of(f, s)
             lv[s.name] = int(np.clip(round(pos[s.name][2] / f.H - st / 2), 0, f.n - st))
-    return Field(f.brief, f.ground, f.cells, lv, f.n, f.H, f.source, f.fronts, f.grounds, {})
+    return Storeys(f.brief, f.ground, f.cells, lv, f.n, f.H, f.source, f.fronts, f.grounds, {})
 
 
-def build(f: Field, pos: dict, kind: str = "power", scales: dict | None = None, **params) -> Layout:
+def build(f: Storeys, pos: dict, kind: str = "power", scales: dict | None = None, **params) -> Layout:
     """Storey cells. Storeys are cut from the bottom up; a room that stands through two storeys is cut on its
-    lowest one and keeps that outline above, where the other rooms divide what is left. `fit` defaults to the
-    whole storey (`site`): the contraption fills the void."""
+    lowest one and keeps that outline above, where the other rooms divide what is left. Together
+    the cells fill the void."""
     g = settle(f, pos, scales)
     H = int(round(g.H * 1000))
-    fit = params.pop("fit", None) or "site"
     params.setdefault("angle", g.angle())
     params.setdefault("lloyd", 0.0)
     lay: Layout = {}
     for cell in g.cells:
-        lay[cell.name] = Prism(_field._mm(cell.poly), cell.k0 * H, (cell.k1 + 1) * H)
+        lay[cell.name] = Prism(_st.to_whole_mm(cell.poly), cell.k0 * H, (cell.k1 + 1) * H)
     def cut(k: int, rooms: list[Space]) -> dict:
         xy = {s.name: pos[s.name][:2] for s in rooms}
         out = {}
-        for region, group in _field._mass(g, k, rooms, xy, fit, float(params["angle"])):
+        for region, group in _st.sides(g, k, rooms, xy):
             core = region.buffer(-0.5)
             core = core if not core.is_empty else region
             seeds = []
@@ -364,16 +363,16 @@ def build(f: Field, pos: dict, kind: str = "power", scales: dict | None = None, 
                 if not parts:
                     continue
                 poly = max(parts, key=lambda q: q.area)
-                lay[s.name] = Prism(_field._mm(poly), k * H, (k + st) * H)
+                lay[s.name] = Prism(_st.to_whole_mm(poly), k * H, (k + st) * H)
                 for up in range(k, k + st):
                     g.extra.setdefault(up, []).append(poly)
             rooms = [s for s in rooms if s not in tall]
         for name, poly in cut(k, rooms).items():
-            lay[name] = Prism(_field._mm(poly), k * H, (k + 1) * H)
+            lay[name] = Prism(_st.to_whole_mm(poly), k * H, (k + 1) * H)
     return _layout.conform(lay)
 
 
-def springs(f: Field) -> list[list[str]]:
+def springs(f: Storeys) -> list[list[str]]:
     """The pairs joined by a spring, for drawing: required contacts and the `touch`/`near`/`stack` wishes."""
     rooms = {s.name for s in f.rooms()}
     out = {tuple(sorted(c)) for c in f.brief.contacts if c[0] in rooms and c[1] in rooms}
@@ -386,19 +385,19 @@ def springs(f: Field) -> list[list[str]]:
 def solve(brief: Brief, kind: str = "power", seed: int = 0, positions: dict | None = None, pins: tuple[str, ...] = (),
           scales: dict | None = None, relaxed: bool = True, iters: int | None = None, **params) -> dict:
     """One state of the contraption: where the bodies are, the storey cells cut from them, and every reading of
-    M25–M27. No kernel. `scales` inflates rooms (name -> factor of the asked area)."""
+    `layout`. No kernel. `scales` inflates rooms (name -> factor of the asked area)."""
     t0 = time.perf_counter()
-    f = _field.prepare(brief, seed)
+    f = _st.prepare(brief, seed)
     start = {n: tuple(v) for n, v in (positions or {}).items()}
     pos = relax(f, seed, start=start, pins=tuple(pins), scales=scales, iters=iters or (80 if start else 300)) if relaxed or not start else start
     t1 = time.perf_counter()
     g = settle(f, pos, scales)
-    if g.cells and relaxed:        # with a path, the rooms of each storey then line it as in M27
-        xy = _field.relax(g, seed, start={n: p[:2] for n, p in pos.items()}, pins=tuple(pins), iters=120)
+    if g.cells and relaxed:        # with a path, the rooms of each storey then line it
+        xy = _st.settle_beside_paths(g, seed, start={n: p[:2] for n, p in pos.items()}, pins=tuple(pins), iters=120)
         pos = {n: (xy[n][0], xy[n][1], pos[n][2]) for n in pos}
     lay = build(g, pos, kind, scales, **params)
     t2 = time.perf_counter()
-    ev = _field.evaluate(g, lay)
+    ev = _st.evaluate(g, lay)
     rooms, asked, a, st, fill = bodies(g, scales)
     cap = capacity(f)
     load = [float(sum(asked[i] * fill for i, s in enumerate(rooms) if g.levels[s.name] <= k < g.levels[s.name] + st[i])) for k in range(g.n)]
@@ -414,13 +413,13 @@ def solve(brief: Brief, kind: str = "power", seed: int = 0, positions: dict | No
             "springs": springs(g), "room_levels": {s.name: g.levels[s.name] for s in rooms},
             "storeys": [{"level": k, "ground": [list(p) for p in g.ground_at(k).exterior.coords[:-1]], "has": round(float(cap[k]), 1),
                          "asked": round(load[k], 1)} for k in range(g.n)],
-            "ground": [list(p) for p in g.ground.exterior.coords[:-1]], "cells": _field.layout_payload(g, lay), **ev,
+            "ground": [list(p) for p in g.ground.exterior.coords[:-1]], "cells": _st.layout_payload(g, lay), **ev,
             "ms": {"relax": round(1000 * (t1 - t0)), "tessellate": round(1000 * (t2 - t1)), "measure": round(1000 * (time.perf_counter() - t2))}}
 
 
 # ----------------------------------------------------------------------------- sketch mode: free cells
 
-def free(f: Field, pos: dict, scales: dict | None = None, rounds: int = 30) -> dict:
+def free(f: Storeys, pos: dict, scales: dict | None = None, rounds: int = 30) -> dict:
     """Free polyhedral cells: a three-dimensional power diagram of the bodies, cut to each block of the void (to the
     block's convex hull: a concave block is a limit of the sketch). Weights move until a room's pieces hold its share
     of the volume. Returns pieces as vertex and face lists in full precision; rounding them would bend the sloping
@@ -434,7 +433,7 @@ def free(f: Field, pos: dict, scales: dict | None = None, rounds: int = 30) -> d
     stretch = float(np.mean(a) / (H / 2))                 # lenses: measure height in the stretched space
     Q = P * np.array([1.0, 1.0, stretch])
     blocks = []
-    for poly, lo, hi in (_field.void_blocks(f.brief) or [(f.ground, 0, f.n - 1)]):
+    for poly, lo, hi in (_st.void_blocks(f.brief) or [(f.ground, 0, f.n - 1)]):
         hull = shapely.geometry.polygon.orient(poly.convex_hull, 1.0)
         cs = list(hull.exterior.coords)
         hs = [[(q[1] - p[1]), -(q[0] - p[0]), 0.0, -((q[1] - p[1]) * p[0] - (q[0] - p[0]) * p[1])] for p, q in zip(cs, cs[1:])]

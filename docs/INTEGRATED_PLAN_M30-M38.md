@@ -472,3 +472,5 @@ editor** (BriefGraph and sidecar, edited on the canvas), **M40 zones** (declared
 M39 follows the front-end stages F1 to F5 of `docs/AFFINITY_EVALUATION_AND_FRONTEND_PLAN.md`, because the sentence editor shows how
 architects write wishes before a diagram editor is built. **M42 affinity pursued by CP-SAT** (`near`, `exterior`, `facade`) comes
 before F1 labels those wishes as pursued; it can run in Wave 0 beside M30 A. Zones (M40) need the circulation networks of M31.
+
+Since 2026-12-30 the brief section for zones is `groups` of `docs/M49.md` part C; M40 keeps the two-stage solve.

@@ -4,7 +4,7 @@ import { Canvas } from '@react-three/fiber';
 import { Line, OrbitControls, TransformControls } from '@react-three/drei';
 import useVolumeStore from '../../stores/volumeStore';
 import ComplexScene from '../Viewer3D/ComplexScene';
-import './FieldCanvas.css';
+import './VolumeCanvas.css';
 
 // data is z-up in metres; three is y-up: (x, y, z) -> (x, z, -y), the same turn the GLB export makes
 const up = (x, y, z) => [x, z, -y];
@@ -81,8 +81,8 @@ export default function VolumeCanvas() {
     return [(Math.min(...xs) + Math.max(...xs)) / 2, (s.result.levels * s.result.level_height) / 2, -(Math.min(...ys) + Math.max(...ys)) / 2];
   }, [s.result?.ground, s.result?.levels, s.result?.level_height]);
   return (
-    <div className="field field--dark" data-testid="volume-canvas">
-      <div className="field__bar">
+    <div className="volume volume--dark" data-testid="volume-canvas">
+      <div className="volume__bar">
         <select value={s.brief?.name || ''} onChange={(e) => e.target.value && s.loadFixture(e.target.value)} data-testid="volume-fixture">
           <option value="">void brief…</option>
           {s.fixtures.map((f) => <option key={f.name} value={f.name}>{f.name} ({f.spaces} rooms)</option>)}
@@ -96,11 +96,11 @@ export default function VolumeCanvas() {
         ))}
         {s.pins.length > 0 && <button onClick={s.unpin}>release {s.pins.length} pinned</button>}
         {s.sketch && <button onClick={s.closeSketch} data-testid="sketch-close">back to storeys</button>}
-        <span className="field__ms" data-testid="volume-ms">{s.busy ? '…' : s.result ? `${s.result.ms.relax + s.result.ms.tessellate + s.result.ms.measure} ms` : ''}</span>
+        <span className="volume__ms" data-testid="volume-ms">{s.busy ? '…' : s.result ? `${s.result.ms.relax + s.result.ms.tessellate + s.result.ms.measure} ms` : ''}</span>
       </div>
-      {s.error && <div className="field__error" data-testid="volume-error">{s.error}</div>}
+      {s.error && <div className="volume__error" data-testid="volume-error">{s.error}</div>}
       {s.result ? (
-        <div className="field__model">
+        <div className="volume__model">
           <Canvas camera={{ position: [target[0] + 50, target[1] + 42, target[2] + 55], fov: 32 }} onPointerMissed={() => s.select(null)}>
             <ambientLight intensity={0.7} />
             <directionalLight position={[6, 10, 5]} intensity={1.2} />
@@ -108,7 +108,7 @@ export default function VolumeCanvas() {
             <OrbitControls makeDefault target={target} />
           </Canvas>
         </div>
-      ) : <div className="field__empty">Choose a void brief. Click a body to select it, drag its arrows to move it, and inflate it on the right.</div>}
+      ) : <div className="volume__empty">Choose a void brief. Click a body to select it, drag its arrows to move it, and inflate it on the right.</div>}
     </div>
   );
 }

@@ -154,8 +154,8 @@ class Brief:
     door_pairs: list[tuple[str, str]] = field(default_factory=list)  # contacts explicitly marked {door: true}
     affinities: list[dict] = field(default_factory=list)  # brief-level affinities as written (M19)
     site: dict | None = None  # {north: degrees clockwise from plan +y, hemisphere: N|S}, as written (M21);
-    #                           field briefs add boundary: [[x, y], ...] in metres and setback (M27)
-    paths: list[dict] = field(default_factory=list)  # routes through the site, as written (M27); read by `field`
+    #                           `boundary` and `setback` are accepted but nothing reads them since M49 A
+    paths: list[dict] = field(default_factory=list)  # routes through the site, as written; read by `storeys`
     void: dict | None = None  # {blocks: [{boundary: [[x, y], ...], levels: [from, to]}]}: the volume to fill (M29)
     expanded: bool = False  # True once circulation has been expanded into concrete spaces
     no_doors: list[tuple[str, str]] = field(default_factory=list)  # contacts marked {door: false} (M30)

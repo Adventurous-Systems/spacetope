@@ -563,7 +563,7 @@
     "area": {
      "type": "number",
      "exclusiveMinimum": 0,
-     "description": "m2, instead of w and l in a field brief"
+     "description": "m2, instead of w and l in a volume brief"
     },
     "program": {
      "enum": [

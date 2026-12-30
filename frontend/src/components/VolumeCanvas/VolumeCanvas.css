@@ -1,0 +1,13 @@
+.volume { position: absolute; inset: 0; display: flex; flex-direction: column; background: #ece5da; }
+.volume__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.volume__bar label { color: var(--muted); font-size: 12px; }
+.volume__ms { margin-left: auto; color: var(--muted); font-size: 12px; min-width: 60px; text-align: right; }
+.volume__model { flex: 1; min-height: 0; background: #1a1a2e; }
+.volume__empty { margin: auto; color: #6b6257; max-width: 320px; text-align: center; }
+.volume__error { padding: 6px 10px; background: #5a1f2b; color: #fff; font-size: 12px; }
+.app__mode { display: flex; gap: 4px; }
+.volume--dark { background: #1a1a2e; }
+.volume__slider { display: block; margin: 6px 0; font-size: 12px; color: var(--muted); }
+.volume__slider input { width: 100%; }
+.volume__names { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.volume__names button { font-size: 11px; padding: 2px 6px; }
