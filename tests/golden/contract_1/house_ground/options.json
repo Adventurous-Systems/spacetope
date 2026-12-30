@@ -3,8 +3,8 @@
  "brief": "house_ground",
  "generator": "cpsat",
  "seed": 0,
- "t_gen": 0.895,
- "t_realise": 0.478,
+ "t_gen": 0.97,
+ "t_realise": 0.522,
  "kernel": {
   "backend": "pythonocc",
   "version": "8.0.1.2"
@@ -248,7 +248,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.24s"
+      "detail": "CellComplex in 0.26s"
      },
      "cell_count": {
       "passed": true,
@@ -273,6 +273,14 @@
      "doors": {
       "passed": true,
       "detail": "9 doors"
+     },
+     "required_contacts": {
+      "passed": true,
+      "detail": "9 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
      },
      "affinities": {
       "passed": true,
@@ -529,7 +537,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.04s"
+      "detail": "CellComplex in 0.03s"
      },
      "cell_count": {
       "passed": true,
@@ -554,6 +562,14 @@
      "doors": {
       "passed": true,
       "detail": "9 doors"
+     },
+     "required_contacts": {
+      "passed": true,
+      "detail": "9 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
      },
      "affinities": {
       "passed": true,

@@ -83,7 +83,7 @@ def test_results_unchanged(tmp_path):
     cwd = os.getcwd()
     os.chdir(ROOT)
     try:
-        rows = mod.run(Path("unused"), tuple(FIXTURES), {"beam": beam_before_m31})
+        rows = mod.run(None, tuple(FIXTURES), {"beam": beam_before_m31})
     finally:
         os.chdir(cwd)
     # write the new rows the way bench.py writes the scoreboard (None becomes an empty field), then compare the files

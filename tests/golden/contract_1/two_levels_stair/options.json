@@ -3,8 +3,8 @@
  "brief": "two_levels_stair",
  "generator": "beam",
  "seed": 0,
- "t_gen": 0.346,
- "t_realise": 1.94,
+ "t_gen": 0.344,
+ "t_realise": 1.944,
  "kernel": {
   "backend": "pythonocc",
   "version": "8.0.1.2"
@@ -405,7 +405,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.26s"
+      "detail": "CellComplex in 0.25s"
      },
      "cell_count": {
       "passed": true,
@@ -430,6 +430,14 @@
      "doors": {
       "passed": true,
       "detail": "12 doors"
+     },
+     "required_contacts": {
+      "passed": true,
+      "detail": "12 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
      },
      "affinities": {
       "passed": true,
@@ -887,6 +895,14 @@
      "doors": {
       "passed": true,
       "detail": "12 doors"
+     },
+     "required_contacts": {
+      "passed": true,
+      "detail": "12 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
      },
      "affinities": {
       "passed": true,

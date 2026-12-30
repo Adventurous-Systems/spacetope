@@ -29,7 +29,7 @@ spacetope works on the topology of the building, not on a drawing of it:
 - **Options, not answers.** Each generator returns several distinct candidates with scores, and every
   generator takes a seed, so any result can be reproduced.
 - **Nothing unverified reaches the architect.** Every option is rebuilt in the geometry kernel and has to
-  pass eight checks first (see [What you get](#what-you-get)).
+  pass ten checks first (see [What you get](#what-you-get)).
 - **Exact geometry.** The solvers work on an integer millimetre grid, so walls meet exactly and never
   "almost". Geometry is never nudged to make it merge.
 
@@ -58,7 +58,7 @@ flowchart LR
   B --> C[Generate<br/>integer-mm placements]
   C --> D[Pre-verify<br/>cheap checks, no kernel]
   D --> E[Realise<br/>topologicpy CellComplex]
-  E --> F[Verify<br/>8 checks]
+  E --> F[Verify<br/>10 checks]
   F --> G[Score + rank]
   G --> H[Options]
 ```
@@ -104,6 +104,8 @@ flowchart LR
 | `dictionaries` | Every cell carries its data (name, use, level, …). |
 | `constraints` | Inside the envelope, on the stated number of levels, and every stair and lift spanning the levels it serves. |
 | `doors` | Every door is where access needs it and connects the two spaces it should. |
+| `required_contacts` | Every contact the **brief** requires is a shared face of the built complex. |
+| `bands` | Every space is inside its size band, in either orientation, and clears the [height rules](#heights-a-request-or-a-minimum). A corridor's free length is exempt. |
 | `affinities` | Every `must` and `never` affinity that can be judged holds; the detail names the wish that does not. |
 
 **Scores**, used to rank options and shown on each option card:
@@ -190,11 +192,11 @@ Run two terminals from the repository root:
 # 1. the API on port 8100
 uvicorn backend.app.main:app --port 8100 --reload --reload-dir spacetope --reload-dir backend
 
-# 2. the canvas on port 5173 (forwards /api and /static to port 8100)
-cd frontend && npm install && npx vite --port 5173
+# 2. the canvas on port 5273 (forwards /api and /static to port 8100)
+cd frontend && npm install && npx vite --port 5273
 ```
 
-Then open <http://localhost:5173>:
+Then open <http://localhost:5273>:
 
 1. Pick a brief from the list on the left, or edit its spaces and contacts.
 2. Choose a generator and press **Generate**.
@@ -219,6 +221,11 @@ Small briefs return options in seconds. The 64-space three-level school takes ab
 | `spacetope field BRIEF [--kind power,slice] [--svg F.svg]` | Solve a field brief (site, paths, areas) with each tessellation and draw the plans. `--options --out DIR` picks the best option per aspect and builds each in topologic. |
 | `spacetope volume BRIEF [--kind power] [--scales JSON] [--free]` | Float a schedule as bodies on springs in a void and cut storey cells. `--free` also builds the free-cell sketch. |
 | `python bench.py --out bench/scoreboard.csv` | Scoreboard over every generator, brief and seed. |
+| `python bench.py --fixtures all --seeds 0-1 --per-option out/options.csv --save-placements out/placements` | Also a row per option and every placement; `--resume` continues a stopped run. |
+| `python bench/validate.py --placements out/placements` | Injects faults into saved placements and checks that each is rejected. |
+| `spacetope planted --family A --seeds 0-9 --out out/planted` | Briefs that are known to have a solution, with that solution. |
+| `python bench/planted_run.py --out out/planted.csv` | Which generators solve such briefs. |
+| `python bench/discrimination.py out/discrimination.csv` | Whether the scores tell a generator's options apart. |
 
 ## Writing a brief
 
@@ -237,6 +244,29 @@ contacts:                          # faces that must be shared
   - [corridor, meeting]
   - [kitchen, meeting, {door: true}]   # and a door between them
 ```
+
+### Heights: a request, or a minimum
+
+A room's height is usually an **intention**, not a dimension the solver has to hit: a room on a level is
+as tall as the level, so a brief that asks for 3 m rooms on a 3.3 m level gets 3.3 m rooms and that is
+not a fault. Sometimes the height is a real constraint — an auditorium needs its clear height whatever
+the level is. Say which:
+
+```yaml
+spaces:
+  - {name: office,     w: 4,  l: 3,  h: 3}                           # a request: takes the level height
+  - {name: auditorium, w: 12, l: 18, h: 6, height_mode: minimum}     # a constraint: must clear 6 m
+```
+
+- **`request`** (the default): the realised height passes if it is the level height or lies inside the
+  declared band.
+- **`minimum`**: the realised height must clear the declared height. There is no upper bound — taller
+  still satisfies a minimum.
+- **No space is ever built below 2.2 m**, whatever its mode and whatever the level height says. A brief
+  that declares a lower height is rejected when it loads.
+
+A space whose minimum needs more than one level (a 6 m auditorium on 3 m levels) has to say which levels it stands on,
+with `serves: [0, 1]`; `cpsat` then places it. Without that the brief is refused, with a message that says so.
 
 For multi-level buildings, declare the circulation once and let spacetope expand it:
 
@@ -439,7 +469,7 @@ spacetope/              the engine (pure Python + networkx + OR-Tools; topologic
   solve/                generators: beam, cpsat, dual, treemap (+ grid, multilevel, seqpair)
   preverify.py          checks on integer boxes, no kernel
   realise.py            boxes -> topologicpy CellComplex with doors        (topologicpy)
-  verify.py  score.py   the eight checks; the scores                       (topologicpy)
+  verify.py  score.py   the ten checks; the scores                         (topologicpy)
   io/                   GLB, BREP + selectors, OBJ/JSON, TPY, graph JSON   (topologicpy)
   programme.py          building programmes -> briefs
   cli.py                the spacetope command

@@ -3,8 +3,8 @@
  "brief": "three_rooms",
  "generator": "beam",
  "seed": 0,
- "t_gen": 0.016,
- "t_realise": 0.484,
+ "t_gen": 0.055,
+ "t_realise": 0.87,
  "kernel": {
   "backend": "pythonocc",
   "version": "8.0.1.2"
@@ -92,7 +92,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.24s"
+      "detail": "CellComplex in 0.63s"
      },
      "cell_count": {
       "passed": true,
@@ -117,6 +117,14 @@
      "doors": {
       "passed": true,
       "detail": "no doors required"
+     },
+     "required_contacts": {
+      "passed": true,
+      "detail": "2 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
      },
      "affinities": {
       "passed": true,
@@ -249,6 +257,14 @@
      "doors": {
       "passed": true,
       "detail": "no doors required"
+     },
+     "required_contacts": {
+      "passed": true,
+      "detail": "2 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
      },
      "affinities": {
       "passed": true,

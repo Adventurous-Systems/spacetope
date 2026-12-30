@@ -3,8 +3,8 @@
  "brief": "eight_rooms_corridor",
  "generator": "beam",
  "seed": 0,
- "t_gen": 0.182,
- "t_realise": 0.938,
+ "t_gen": 0.184,
+ "t_realise": 0.945,
  "kernel": {
   "backend": "pythonocc",
   "version": "8.0.1.2"
@@ -299,6 +299,14 @@
       "passed": true,
       "detail": "no doors required"
      },
+     "required_contacts": {
+      "passed": true,
+      "detail": "9 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
+     },
      "affinities": {
       "passed": true,
       "detail": "ok"
@@ -592,7 +600,7 @@
     "checks": {
      "built": {
       "passed": true,
-      "detail": "CellComplex in 0.03s"
+      "detail": "CellComplex in 0.04s"
      },
      "cell_count": {
       "passed": true,
@@ -617,6 +625,14 @@
      "doors": {
       "passed": true,
       "detail": "no doors required"
+     },
+     "required_contacts": {
+      "passed": true,
+      "detail": "9 required pairs built"
+     },
+     "bands": {
+      "passed": true,
+      "detail": "all inside their bands (height: the level height satisfies a request; a minimum must be cleared; nothing below 2200 mm)"
      },
      "affinities": {
       "passed": true,

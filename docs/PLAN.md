@@ -63,7 +63,7 @@ flowchart LR
   B["brief<br/>(list of spaces + wishes)"] --> G["generators<br/>beam · CP-SAT · treemap"]
   G --> D["dimensioning<br/>integer mm inside tolerance"]
   D --> R["realise<br/>boxes → CellComplex"]
-  R --> V{"verify<br/>eight checks"}
+  R --> V{"verify<br/>ten checks"}
   V -- "fails" --> X["discarded"]
   V -- "passes" --> SC["score → rank"]
   SC --> O["K options<br/>architect selects one"]
@@ -117,7 +117,7 @@ integer-millimetre box per space. What differs is the search space, the guarante
 Two properties hold for every generator and are what make the options comparable:
 
 - **The same verifier.** No generator's output is trusted. Every placement goes through the same
-  realisation and eight checks; a generator that "guarantees" something only shortens the search.
+  realisation and ten checks; a generator that "guarantees" something only shortens the search.
 - **The same signature.** Two options are distinct when their sets of shared walls differ, not when
   coordinates differ. Generators are compared on distinct verified options per unit time, which is the
   column that matters to an architect choosing among alternatives.
@@ -1047,6 +1047,9 @@ for them on the canvas yet. The void is a stack of outlines; a general mesh is n
 | 2026-12-30 | **The door look-ahead comes in when a plan fails** (`multilevel.doors_if_needed`; `doors_ahead: None`, the default). The beam searches as before; when it finds nothing, or a plan fails the kernel-free checks, it searches once more with look-ahead and keeps the result with more passing plans. Under `access: graph` it is always on | On the 16 fixtures, seeds 0–4: 583 to 640 of 640 plans pass, 70 of 80 runs keep their plans exactly, 113 to 122 s of computing. Always on also gave 640 but changed most plans, and missed three gate limits narrowly (M15c: a 2.3 m gap in `house_ground`; M21: facade 0.795 in `school_three_levels`, 0.967 in `house_ground`). The older references are kept and tested with `doors_ahead: false`. **M21 facade floor of `house_ground` lowered from 0.97 to 0.96** (user, 2026-12-30): 0.9667 now, 0.975 before; the 0.975 counted a plan that failed its door check |
 | 2026-12-30 | **`cpsat` can use its warm start.** Two faults made CP-SAT reject the beam's layout it starts from: identical rooms were not in the left-to-right order its symmetry rule asks for, and a stretched corridor was hinted as rotated | Found when a different warm start made `school_l_corridor` run out of time on two of three seeds. With the hinted layout fixed in place the model was infeasible on most fixtures; now it accepts all that pass the kernel-free checks (8 fixtures, seeds 0–2) |
 | 2026-12-30 | **Values for M31 C3–C6** (user): the windows of a room come to at least 10 % of its floor area; clear widths as proposed in docs/M31.md C3 (door 0.9 m, wide 1.2–1.8 m, open at least 1.2 m, entrance 1.0 m) | Defaults a brief can change. Building codes are left out for now, so no plan is said to meet one |
+| 2026-12-30 | **Three checks brought over from `paper-experiments`: the brief's required contacts, the size bands, and the height rules** (`preverify.check_required_contacts`, `check_bands`; `Space.height_mode`; nothing below 2.2 m) | They were built on 2026-11-03 and never merged, so on `main` a room 6 m wide passed where the brief asked for 4 m. Of 657 passing plans measured before the change, none from `beam`, `cpsat` or `dual` breaks them; all 5 from `treemap` do. The M2 line on `treemap` now says that it fails exactly these two checks. New since the paper: a minimum height over several levels is accepted with `serves` (M43) |
+| 2026-12-30 | **Benchmark tools brought over:** `bench.py` writes a row per option, saves placements and resumes; `bench/validate.py` injects faults; `spacetope planted` and `bench/planted_run.py` use briefs with a known solution; `bench/discrimination.py` | They judge any generator, not only the paper's runs. The recorded runs and the paper's own scripts stay on their branch. Rows name the kind of computer, never its host name. Ports move to 5273 (canvas) and 8100 (API) so that AFlow can keep 5173 and 8000 |
+| 2026-12-30 | **M16 stays closed.** Its test of the gap to the beam is measured with the checks it was written for | The annealer keeps only plans that pass the pre-check, so with `required_contacts` it searches on until every contact is made: `eight_rooms_corridor` now gives 4 plans on each of three seeds, adjacency 1.0. Sizes are still behind (deviation 0.003 to 0.009, the beam 0.0), and `clinic` and `house_ground` still give nothing |
 
 ## 6. Open questions (answer as they become blocking)
 

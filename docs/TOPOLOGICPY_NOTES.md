@@ -155,6 +155,13 @@ retries twice, and raises `RealiseError("kernel failed to build cell ...")`, so 
 `verify` reports `built: False` instead of the process crashing. Multiprocess search with plain specs per
 worker (already the rule) also bounds how much one process asks of the kernel.
 
+**Two more faces of the same fault (2026-11-03 `[RUN]`, on 0.9.71 with `topologic_core`; not seen on PythonOCC, not
+searched for there either).** After about 500 realisations in one process, `Dictionary.ValueAtKey` gave a **list** for a
+cell's name instead of the string, once. In another long process one door came back from a TPY round trip under the name
+of the next door, once, with the count right. Neither came back in a fresh process. `make_cell` proves that a cell is
+where it was asked for; nothing proves it for an aperture. `bench/validate.py` therefore gives a worker 8 placements at
+most, and tries a crashed case once more before it records it.
+
 ## 13. Unused graph machinery and the 0.9.71 differential (2026-09-20)
 
 Full note: `docs/2026-09-20_TOPOLOGICPY_OPPORTUNITIES.md`. Facts, all `[RUN]` unless marked:

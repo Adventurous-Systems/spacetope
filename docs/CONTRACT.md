@@ -33,6 +33,8 @@ and tags. `--obj` still writes the merged complex, where a shared wall is one fa
 | Where | Key | Meaning |
 |---|---|---|
 | brief, a space | `serves: [first, last]` | The levels the space stands on, for any program but `corridor`. It becomes one cell, its height follows from the levels, and its door is on the first one. Only `cpsat` places a space over more than one level. |
+| brief, a space | `height_mode: minimum` | The height is one to clear, not a request the level height may override. When it needs more levels than the space stands on, the brief is refused until `serves` says which. |
+| brief, a space | `h`, at least 2.2 | **Stricter since 2026-12-30:** a lower height is refused with `invalid_brief`. |
 | brief, a space | `covered: false` | An open court or terrace, which does not count as covered ground. |
 | brief, `site` | `coverage_max` | The ground in m² that the covered spaces of all levels together may lie over. |
 | brief, `circulation` | `access: graph`, `entry` | Doors follow the contacts, and people come in where `entry` says. Only the beam takes such a brief. |
@@ -42,6 +44,7 @@ and tags. `--obj` still writes the merged complex, where a shared wall is one fa
 | options, an option | `access`, `grow`, `order` | The access rule; for the beam also how the option was grown and the order of its spaces, one list per level. |
 | brief, `circulation` | `network` | With `access: graph`, the circulation as passages and links: `kind` (`tree`, `ring`, `hubs`, `enfilade`, `courtyard`, `open`), `nodes`, `links`, and `round` or `court` for the middle of a ring or a courtyard. The passages are made as `corridor` spaces, the court as a `void`. |
 | brief, `circulation.doors` | `open` | The width and height of an opening without a door leaf, between two linked passages. |
+| options, `checks` | `required_contacts`, `bands` | Every contact the brief requires is a shared face; every space is inside its size band and clears the height rules. An option that fails one has `ok: false`. |
 | options, `checks` | `network` | Only when the brief has a network: every link is there and of the right kind, and a ring or a courtyard is closed. |
 | options, a door | `kind: open` | An opening without a leaf. |
 | options, `analysis` | `network` | With `access: graph`: rings, branching, and the shares of corridor and of rooms people pass through. It does not take part in the ranking. |

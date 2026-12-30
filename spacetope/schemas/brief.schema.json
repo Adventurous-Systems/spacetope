@@ -558,7 +558,7 @@
     },
     "h": {
      "type": "number",
-     "exclusiveMinimum": 0
+     "minimum": 2.2
     },
     "area": {
      "type": "number",
@@ -647,6 +647,13 @@
     "covered": {
      "type": "boolean",
      "description": "false for an open court or terrace, which site.coverage_max does not count"
+    },
+    "height_mode": {
+     "enum": [
+      "request",
+      "minimum"
+     ],
+     "description": "request: the level height may override h; minimum: the space must clear h"
     },
     "through": {
      "type": "boolean",

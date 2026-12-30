@@ -29,6 +29,10 @@ class BriefError(ValueError):
     pass
 
 
+HEIGHT_MODES = ("request", "minimum")
+MIN_HEIGHT_MM = 2200        # no space is lower than this, as written in a brief or as built (`preverify.check_bands`)
+
+
 @dataclass(frozen=True)
 class Space:
     name: str
@@ -42,6 +46,7 @@ class Space:
     tags: tuple[str, ...] = ()               # free labels that affinity rules select by (M19)
     affinities: tuple[dict, ...] = ()        # wishes about this space, as written (M19); read by `affinity.expand`
     covered: bool = True                     # counts towards `site.coverage_max`; False for an open court or terrace (M43)
+    height_mode: str = "request"             # "request": the level height may override h; "minimum": the space must clear h
     through: bool | None = None              # may people pass through it (`access: graph`, M30)? None = the program's default
 
     def __post_init__(self) -> None:
@@ -50,6 +55,10 @@ class Space:
         for a in AXES:
             if getattr(self, a) <= 0:
                 raise BriefError(f"{self.name}: {a} must be positive")
+        if self.height_mode not in HEIGHT_MODES:
+            raise BriefError(f"{self.name}: height_mode must be one of {', '.join(HEIGHT_MODES)}, got {self.height_mode!r}")
+        if self.nominal_mm("h") < MIN_HEIGHT_MM:
+            raise BriefError(f"{self.name}: height {self.h} m is below the minimum of {MIN_HEIGHT_MM / 1000} m")
 
     def nominal(self, axis: str) -> float:
         return float(getattr(self, axis))
@@ -80,6 +89,17 @@ class Space:
         return lo, hi
 
     @property
+    def height_is_minimum(self) -> bool:
+        """The height is something to clear (an auditorium), not a request that the level height may override."""
+        return self.height_mode == "minimum"
+
+    def levels_spanned(self, level_height_mm: int) -> int:
+        """How many levels the space needs to reach its height: one for a request, as many as it takes for a minimum."""
+        if not self.height_is_minimum:
+            return 1
+        return max(1, -(-self.nominal_mm("h") // max(1, level_height_mm)))
+
+    @property
     def is_circulation(self) -> bool:
         return self.program in CIRCULATION
 
@@ -106,6 +126,8 @@ class Space:
             d["affinities"] = [dict(a) if isinstance(a, dict) else a for a in self.affinities]
         if not self.covered:
             d["covered"] = False
+        if self.height_is_minimum:
+            d["height_mode"] = self.height_mode
         if self.through is not None:
             d["through"] = self.through
         return d
@@ -234,6 +256,7 @@ class Brief:
                                 program=s.get("program", "room"), tol=tol, wishes=dict(s.get("wishes", {}) or {}),
                                 serves=(int(serves[0]), int(serves[1])) if serves is not None else None,
                                 tags=tags, affinities=affs, covered=bool(s.get("covered", True)),
+                                height_mode=str(s.get("height_mode", "request")),
                                 through=bool(s["through"]) if s.get("through") is not None else None))
         contacts, door_pairs, no_doors = [], [], []
         for c in d.get("contacts", []):

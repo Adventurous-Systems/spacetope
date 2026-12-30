@@ -123,7 +123,7 @@ def test_outside_wall():
 def test_closed_entry_fails_the_door_check():
     b = Brief.from_dict(small(a={"through": True}, contacts=(("hall", "a"), ("hall", "b"))))
     pl = {"hall": Box(0, 0, 0, 3000, 3000, 3000), "a": Box(3000, -3000, 0, 3000, 9000, 3000), "b": Box(-3000, -3000, 0, 3000, 9000, 3000)}
-    assert closed_entries(b, pl) == [] and preverify(b, pl)[0]
+    assert closed_entries(b, pl) == [] and preverify(b, pl)[1]["doors"][0]      # its rooms are longer than asked, on purpose
     pl["b"], pl["a"] = Box(-3000, 3000, 0, 9000, 3000, 3000), Box(-3000, -3000, 0, 9000, 3000, 3000)
     assert closed_entries(b, pl) == []                       # still open to the east and west
     c = replace(b, spaces=[*b.spaces, replace(b.spaces[2], name="c"), replace(b.spaces[2], name="d")],
