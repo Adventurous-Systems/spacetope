@@ -1,6 +1,6 @@
 # spacetope — status
 
-**Date:** 2026-12-30 (table and Wave 1 note; §2 as of 2026-12-21) · **Branch:** `m31-networks` on `python-312` (Waves 0 and 1, pushed, not merged into `main`) · **Next:** M31 A and B in `docs/INTEGRATED_PLAN_M30-M38.md`
+**Date:** 2026-12-30 (table and Wave 1 note; §2 as of 2026-12-21) · **Branch:** `m31-networks` on `python-312` (Waves 0 and 1, pushed, not merged into `main`) · **Next:** M31 C3–C7 and D in `docs/INTEGRATED_PLAN_M30-M38.md`
 
 Turn an architect's list of spaces into candidate non-manifold cell complexes, verify them, score them, and
 offer the architect a choice. Full context in `docs/PLAN.md`; that file's §0 explains the idea in plain words
@@ -48,7 +48,7 @@ the engine.
 | M18a | Versioned contract, exit codes, schemas | done; exit codes adopted and the Linux job green 2026-12-30; `v0.18.0` is not tagged | 35 |
 | M43 | Tall rooms and site coverage | done | 23 |
 | M30 A, B | Door-graph access, ways of growing | done; part C open | with M30 |
-| M31 | Circulation networks, doors and openings | **in progress**: C1 and C2 (door look-ahead) built; next A and B (networks, `span` moves) | 13 so far |
+| M31 | Circulation networks, doors and openings | **in progress**: C1, C2, A and B built (door look-ahead, six kinds of network); next C3–C7 and D (door widths and positions, windows, graded scores) | 35 so far |
 | F4 | Wishes written as sentences in the brief editor | done | 13, and browser tests |
 | Graph layer | Classes, scores and analysis on TGraph; the assembly graph stays on networkx | done | 105 |
 

@@ -1,6 +1,7 @@
 """Checks that need no geometry kernel, on integer boxes (PLAN M10). Pure Python: the search layer may import this."""
 from __future__ import annotations
 
+from . import network
 from .brief import Brief
 from .coverage import coverage_check
 from .levels import level_height_mm
@@ -63,4 +64,6 @@ def preverify(brief: Brief, placement: Placement) -> tuple[bool, dict[str, tuple
     else:
         checks["doors"] = (not brief.circulation or False, "no doors required" if not brief.circulation else "not planned")
     checks["affinities"] = check_affinities(brief, placement)
+    if network.declared(brief) and not missing:
+        checks["network"] = network.check(brief, placement, plan_doors(brief, placement)[0])
     return all(ok for ok, _ in checks.values()), checks

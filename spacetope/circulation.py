@@ -7,6 +7,7 @@
     doors:     {room: {w, h}, stair: {w, h}, lift: {w, h}, jamb}
     access:    corridor | graph               -> graph: doors follow the contacts, no corridor needed (M30)
     entry:     [{space, from: exterior | <space>}]  -> where people come in, under `access: graph` (M30)
+    network:   {kind, nodes, links, ...}      -> passages that form a tree, a ring, ... (M31, `network.py`)
 
 Plan: docs/2026-09-13_M7_vertical_circulation_plan.md (§3).
 """
@@ -16,11 +17,13 @@ from dataclasses import dataclass
 
 from .brief import Brief, BriefError, Space, corridor_names, corridor_segments, generated_names
 
-DEFAULT_DOORS = {"room": {"w": 0.9, "h": 2.1}, "stair": {"w": 1.0, "h": 2.1}, "lift": {"w": 1.1, "h": 2.1}, "jamb": 0.1}
+DEFAULT_DOORS = {"room": {"w": 0.9, "h": 2.1}, "stair": {"w": 1.0, "h": 2.1}, "lift": {"w": 1.1, "h": 2.1}, "jamb": 0.1,
+                 "open": {"w": 1.2, "h": 2.1}}    # an opening with no leaf (M31)
 HEAD_CLEARANCE = 0.3  # metres between the top of a door and the level's ceiling
 SHAFT_KEYS = (("stairs", "stair"), ("lifts", "elevator"))
 ACCESS = ("corridor", "graph")
-GROW = ("corridor", "hub", "core", "coalesce")   # ways of growing (M30); `solve.beam.growth_order` reads them
+GROW = ("corridor", "hub", "core", "coalesce", "network")   # ways of growing (M30, M31); `solve.beam.growth_order` reads them
+MAX_VARIANTS = 4
 
 
 @dataclass(frozen=True)
@@ -55,7 +58,7 @@ def door_spec(brief: Brief) -> dict:
     """Door sizes in metres, brief values over defaults."""
     given = (brief.circulation or {}).get("doors") or {}
     spec = {k: dict(v) for k, v in DEFAULT_DOORS.items() if isinstance(v, dict)}
-    for kind in ("room", "stair", "lift"):
+    for kind in ("room", "stair", "lift", "open"):
         spec[kind].update({k: float(v) for k, v in (given.get(kind) or {}).items()})
     spec["jamb"] = float(given.get("jamb", DEFAULT_DOORS["jamb"]))
     return spec
@@ -204,19 +207,20 @@ def validate_growth(brief: Brief) -> list[Problem]:
     if brief.grow == "core" and not (circ.get("stairs") or circ.get("lifts") or any(s.is_vertical for s in brief.spaces)):
         problems.append(Problem("grow", "grow: core starts from a stair or a lift, and the brief has none"))
     v = brief.order_variants
-    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= len(GROW):
-        problems.append(Problem("order_variants", f"order_variants must be a whole number from 1 to {len(GROW)}, got {v!r}"))
+    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= MAX_VARIANTS:
+        problems.append(Problem("order_variants", f"order_variants must be a whole number from 1 to {MAX_VARIANTS}, got {v!r}"))
     if brief.access != "graph":
         used = [k for k, on in (("entry", circ.get("entry")), ("through", any(s.through is not None for s in brief.spaces)),
                                 ("{door: false}", brief.no_doors)) if on]
         if used:
             problems.append(Problem("graph_only", f"{', '.join(used)} only count{'s' if len(used) == 1 else ''} "
                                                   f"with circulation.access: graph", "warning"))
-        return problems
+        return problems + _network_problems(brief)
     if corridor_segments(brief) > 1:
         problems.append(Problem("corridor_chain", "circulation.access: graph names every door by a contact, and a contact "
                                                   "cannot name one of several corridor segments; use one segment"))
     known = {s.name for s in brief.spaces} | set(generated_names(brief))
+    problems += _network_problems(brief)
     given = circ.get("entry") or []
     if not isinstance(given, list):
         given = [None]
@@ -228,6 +232,12 @@ def validate_growth(brief: Brief) -> list[Problem]:
         elif str(e.get("from", "exterior")) not in known | {"exterior"}:
             problems.append(Problem("entry", f"the entry to {e['space']} comes from an unknown space {e['from']}"))
     return problems
+
+
+def _network_problems(brief: Brief) -> list[Problem]:
+    from . import network
+    others = {s.name for s in brief.spaces} | (set(generated_names(brief)) - set(network.node_names(brief)))
+    return [Problem("network", m) for m in network.problems(brief, others)]
 
 
 def validate_access_graph(brief: Brief) -> list[Problem]:
@@ -307,9 +317,14 @@ def expand(brief: Brief) -> Brief:
                     doors.append(pair)
             # chained corridors: which segment a shaft lands on is the generator's choice; `doors.door_kind_for`
             # already requires a door wherever a shaft meets a corridor, and door planning places it (M15b)
+    from . import network   # lazy: network imports brief, and doors when it judges a plan
+    passages, meets, closed = network.expand(brief, spaces, H)
+    grow = brief.grow or ("network" if network.declared(brief) else None)
+    spaces += passages
+    contacts += meets
     return Brief(name=brief.name, spaces=spaces, contacts=contacts, envelope=brief.envelope, levels=brief.levels,
                  level_height=H, circulation=circ, door_pairs=doors, affinities=brief.affinities, site=brief.site, paths=brief.paths,
-                 void=brief.void, expanded=True, no_doors=brief.no_doors, grow=brief.grow, order_variants=brief.order_variants)
+                 void=brief.void, expanded=True, no_doors=[*brief.no_doors, *closed], grow=grow, order_variants=brief.order_variants)
 
 
 # ----------------------------------------------------------------------------- validation (expanded brief)
@@ -367,6 +382,8 @@ def validate_expanded(brief: Brief) -> list[Problem]:
                                         f"level {k} needs about {need:.0f} m², the footprint is {footprint:.0f} m²", "warning"))
     if brief.access == "graph":
         problems += validate_access_graph(brief)
+        from .network import graph_problems
+        problems += [Problem("network", m) for m in graph_problems(brief)]
     return problems
 
 

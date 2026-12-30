@@ -232,7 +232,8 @@
       "corridor",
       "hub",
       "core",
-      "coalesce"
+      "coalesce",
+      "network"
      ],
      "description": "beam only: how this option was grown"
     },

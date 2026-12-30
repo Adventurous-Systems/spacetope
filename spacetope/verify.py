@@ -7,6 +7,7 @@ from topologicpy.Cell import Cell
 from topologicpy.Dictionary import Dictionary
 from topologicpy.Topology import Topology
 
+from . import network
 from .brief import Brief
 from .levels import level_height_mm
 from .placement import Placement, diagnose_contact, overlaps
@@ -124,5 +125,7 @@ def verify(brief: Brief, placement: Placement, intent: AssemblyGraph | None = No
     checks["constraints"] = check_constraints(brief, placement)
     checks["doors"] = check_doors(brief, r)
     checks["affinities"] = check_affinities(brief, placement)
+    if network.declared(brief):
+        checks["network"] = network.check(brief, placement, r.doors)
     ok = all(p for p, _ in checks.values())
     return VerifyReport(ok, checks, fails, r)

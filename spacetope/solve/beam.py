@@ -11,11 +11,12 @@ import random
 from dataclasses import asdict, dataclass, field, replace
 
 from .. import affinity as _aff
+from .. import network
 from ..brief import Brief, CIRCULATION, Space
 from ..doors import closed_entries, corridor_opening_mm, door_rule, entry_need_mm, exterior_entries, required_overlap_mm, touch_ok
 from ..levels import level_height_mm
 from ..units import to_mm
-from .ahead import Ahead
+from .ahead import Ahead, is_passage, spans
 from .grid import Box, any_intersection, bounds, contact_area, overlap_len, touches
 
 HSIDES = ("+x", "-x", "+y", "-y")
@@ -62,17 +63,21 @@ class Move:
     ref: str | None
     pass_: str
     offset: int | None = None  # align == "offset" only (M30 part E): steps of OFFSET_STEP_MM from the host's low end
+    span: tuple[int, int] | None = None  # align == "span" only (M31 B): a passage's two ends, in mm from the host's low end
 
     def to_dict(self) -> dict:
         d = {"space": self.space, "host": self.host, "side": self.side, "rot": self.rot, "align": self.align,
              "ref": self.ref, "pass": self.pass_}
         if self.offset is not None:  # beam moves never carry it, so their records are unchanged
             d["offset"] = self.offset
+        if self.span is not None:
+            d["span"] = list(self.span)
         return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "Move":
-        return cls(d["space"], d["host"], d["side"], bool(d["rot"]), d["align"], d["ref"], d["pass"], d.get("offset"))
+        return cls(d["space"], d["host"], d["side"], bool(d["rot"]), d["align"], d["ref"], d["pass"], offset=d.get("offset"),
+                   span=tuple(d["span"]) if d.get("span") else None)
 
 
 # Alignment kinds in priority order (M18): when two give the same offset, the first names it. The `_out` kinds
@@ -227,6 +232,8 @@ class AffinityTerms:
 
 
 def space_dev(brief: Brief, name: str, b: Box) -> float:
+    if is_passage(brief, name):
+        return 0.0             # its length follows from what it joins, within its band (M31 B)
     s = brief.space(name)
     nw, nl = s.nominal_mm("w"), s.nominal_mm("l")
     return min(abs(b.w - nw) / nw + abs(b.l - nl) / nl, abs(b.w - nl) / nl + abs(b.l - nw) / nw)
@@ -397,7 +404,8 @@ def growth_order(brief: Brief, rng: random.Random, spaces: list[Space], grow: st
     """Hub, core and coalesce (M30 B): a seed, then outward along `links`, breadth first, the best connected and then
     the largest neighbour first, with the same seed-driven swaps as `order_spaces`. The seed is the passable space
     with the most links (`hub`), the stairs and lifts (`core`), or the largest room (`coalesce`). `fixed` names the
-    boxes already on this level (shafts from below), which `core` starts from. Spaces no link reaches start again
+    boxes already on this level (shafts from below), which `core` starts from. `network` (M31) starts from the middle a
+    ring goes round, or the best connected passable space, and places every passable space before the first room. Spaces no link reaches start again
     from the same rule."""
     names = {s.name: s for s in spaces}
     near: dict[str, set[str]] = {}
@@ -417,6 +425,8 @@ def growth_order(brief: Brief, rng: random.Random, spaces: list[Space], grow: st
             return [max(rooms or left, key=area)]
         return [max(left, key=lambda n: (brief.space(n).passable, degree(n), -area(n)))]
 
+    if grow == "network":
+        return [names[n] for n in _network_order(brief, rng, names, near, area, degree, fixed)]
     out: list[str] = []
     seen: set[str] = set()
     queue = [n for n in fixed if grow == "core" and brief.space(n).is_vertical]
@@ -437,6 +447,36 @@ def growth_order(brief: Brief, rng: random.Random, spaces: list[Space], grow: st
     return [names[n] for n in out]
 
 
+def _network_order(brief: Brief, rng: random.Random, names, near, area, degree, fixed) -> list[str]:
+    """Passages first, or rooms take the wall a passage needs to go on. Then the rooms of one passage after another, each
+    with the seed-driven swaps of the other ways of growing. A room between two passages waits for the later one."""
+    mid = network.centre(brief)
+    on = [n for n in names if brief.space(n).passable or n == mid]
+    whole = {n: {m for p in brief.contacts if n in p for m in p} - {n} for n in on}      # the middle has contacts, not doors
+    first = ([mid] if mid in names else []) or sorted((n for n in on if whole[n] & set(fixed)), key=lambda n: (-degree(n), n))[:1]
+    out: list[str] = []
+    while len(out) < len(on):
+        queue = first or [max((n for n in on if n not in out), key=lambda n: (degree(n), -area(n)))]
+        first = []
+        while queue:
+            n = queue.pop(0)
+            if n in out:
+                continue
+            out.append(n)
+            nxt = sorted((m for m in whole[n] if m in whole and m not in out), key=lambda m: (-degree(m), -area(m), m))
+            for i in range(len(nxt) - 1):
+                if rng.random() < 0.3:
+                    nxt[i], nxt[i + 1] = nxt[i + 1], nxt[i]
+            queue = nxt[:1] + queue + nxt[1:] if mid in names or mid in fixed else queue + nxt    # round a ring; outward in a tree
+    rank = {n: i for i, n in enumerate(out)}
+    rooms = [n for n in names if n not in rank]
+    rooms.sort(key=lambda n: (max((rank[m] for m in near.get(n, ()) if m in rank), default=len(rank)), -degree(n), -area(n), n))
+    for i in range(len(rooms) - 1):
+        if rng.random() < 0.3:
+            rooms[i], rooms[i + 1] = rooms[i + 1], rooms[i]
+    return out + rooms
+
+
 def placing_order(brief: Brief, rng: random.Random, spaces: list[Space] | None, p: "BeamParams", grow: str,
                   aff: "AffinityTerms | None", fixed=()) -> list[Space]:
     """The order `beam_search` places a level's spaces in (shared with `StepEnv`). `grow: corridor` is the order from
@@ -455,7 +495,8 @@ def start_lengths(brief: Brief, order: list[Space], envelope: dict[str, int] | N
     """Lengths corridors and hubs start at, in mm: `tight_corridors`, and when the plan does not grow from a corridor,
     each passable room whose neighbours' narrow sides need more than `tight_ratio` of its four walls, less the
     stretch an outside entry keeps (M30 B: the M15 sum with four sides). Never outside the space's own band."""
-    out = tight_corridors(brief, order, envelope, p)
+    # under `access: graph` a passage takes rooms on any side and any way round, so no corridor is "tight" (M31)
+    out = tight_corridors(brief, order, envelope, p) if brief.access != "graph" else {}
     if grow == "corridor":
         return out
     keep = set(exterior_entries(brief))
@@ -658,6 +699,9 @@ def _all_moves_named(brief, state, space, p, height, envelope, context, level_z,
     targets = [n for n in placed if n in partners] if restrict else list(placed)
     out = _moves_to_named(brief, state, space, p, targets, others, orientations, height, envelope, context, level_z,
                           tight=tight, aff=aff, pass_="partner" if restrict else "any", at=at, grow=grow)
+    if at is None and brief.access == "graph" and space.program == "corridor":
+        out += _span_moves(brief, placed, space, p, targets, height, envelope, context, level_z)
+        out = [mv for mv in out if not _alongside(brief, space.name, mv[1])] or out
     if not out and restrict:  # required partner has no free face: fall back to any placed space
         out = _moves_to_named(brief, state, space, p, [n for n in placed if n not in partners], others, orientations,
                               height, envelope, context, level_z, tight=tight, aff=aff, pass_="any", at=at, grow=grow)
@@ -672,6 +716,33 @@ def _all_moves_named(brief, state, space, p, height, envelope, context, level_z,
         out = out + [mv for mv in _moves_to_named(brief, state, space, p, list(placed), others, orientations, height,
                                                   envelope, context, level_z, enforce_doors=False, tight=tight, aff=aff,
                                                   pass_="graze", at=at, only_graze=True, grow=grow) if mv not in out]
+    return out
+
+
+def _alongside(brief: Brief, name: str, placed: dict[str, Box]) -> bool:
+    """The passage runs side by side with another: one wide passage, where the network asks for a turn (M31 B)."""
+    box = placed[name]
+    for n, o in placed.items():
+        if n != name and is_passage(brief, n) and (box.w >= box.l) == (o.w >= o.l):
+            if any(touches(box, o, s)[0] for s in (("+y", "-y") if box.w >= box.l else ("+x", "-x"))):
+                return True
+    return False
+
+
+def _span_moves(brief, placed, space, p, targets, height, envelope, context, level_z) -> list[tuple[Move, dict[str, Box]]]:
+    """M31 B: a passage laid along one of `targets` at a length that fits what is already there (`ahead.spans`)."""
+    out: list[tuple[Move, dict[str, Box]]] = []
+    links = {n: required_overlap_mm(brief, space.name, n, p.door_mm) for n in placed}
+    for host, side, span, box in spans(brief, space.name, targets, placed, dims(space, False, height)[2], level_z):
+        if (any_intersection(box, list(placed.values())) or touches(placed[host], box, side)[0] < links[host]
+                or any(not touch_ok(brief, space.name, box, n, o, p.door_mm) for n, o in placed.items())):
+            continue
+        new = {**placed, space.name: box}
+        if envelope is not None:
+            bb = bounds(list(new.values()) + (context or []))
+            if bb.w > envelope["w"] or bb.l > envelope["l"]:
+                continue
+        out.append((Move(space.name, host, side, side in ("+y", "-y"), "span", None, "partner", span=span), new))
     return out
 
 
@@ -789,21 +860,43 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                         if bb.w > envelope["w"] or bb.l > envelope["l"]:
                             continue
                     if at is not None:
-                        out.append((Move(space.name, pname, side, rot, "offset", None, pass_, steps[off]), new))
+                        out.append((Move(space.name, pname, side, rot, "offset", None, pass_, offset=steps[off]), new))
                         continue
                     kind, ref = named[off]
                     out.append((Move(space.name, pname, side, rot, kind, ref, pass_), new))
     return out
 
 
-def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *,
+AHEAD_TRIES = 3      # orders tried when look-ahead finds no way on (M31), each with twice the beam of the one before
+
+
+class _DeadEnd(Exception):
+    pass
+
+
+def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, **kw) -> list[dict[str, Box]]:
+    """One level, or a brief of one level: `_beam_search`. With look-ahead (M31), a search in which no state keeps every
+    door possible starts again in another seed-driven order; when every order ends so, the first one is carried on
+    without look-ahead, and the checks say what failed."""
+    trace = kw.get("trace")
+    kept = len(trace) if trace is not None else 0
+    for attempt in range(AHEAD_TRIES):
+        try:
+            return _beam_search(brief, params, seed, attempt=attempt, **kw)
+        except _DeadEnd:
+            if trace is not None:
+                del trace[kept:]
+    return _beam_search(brief, params, seed, attempt=None, **kw)
+
+
+def _beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *,
                 spaces: list[Space] | None = None, fixed: dict[str, Box] | None = None,
                 context: list[Box] | None = None, ref_planes: tuple[set[int], set[int]] | None = None,
                 envelope: dict[str, int] | None = None, height: int | None = None, z0: int = 0,
                 normalise_output: bool = True, redim: bool | None = None,
                 scorer=None, trace: list | None = None, batch_scorer=None,
                 below: dict[str, Box] | None = None, derivations: list | None = None,
-                grow: str | None = None) -> list[dict[str, Box]]:
+                grow: str | None = None, attempt: int | None = 0) -> list[dict[str, Box]]:
     """Place `spaces` (default: all) one by one. `fixed` boxes are pre-placed (cores on this level);
     `context` boxes (other levels) only count towards the envelope bounding box.
     `scorer(brief, state, progress, ref_planes) -> float` replaces the hand-weighted score (M6).
@@ -811,10 +904,12 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
     `batch_scorer(brief, states, progress, ref_planes) -> list[float]` scores a whole pool in one call (GNN).
     `below`: the finished level underneath, by name, so affinities that reach across levels can be judged (M20).
     `derivations`, when a list, receives one entry per returned option, in order (M18): see `derivation_entry`.
-    `grow`: the way of growing (M30); None takes the brief's own."""
+    `grow`: the way of growing (M30); None takes the brief's own. `attempt`: which order (`beam_search`); None = the
+    first, and go on when look-ahead finds no way on."""
     p = effective_params(brief, params or BeamParams())
     grow = grow or brief.grow or "corridor"
-    rng = random.Random(seed)
+    rng = random.Random(seed + 7919 * attempt if attempt else seed)
+    width = p.beam_width * 2 ** (attempt or 0)
     aff = AffinityTerms.of(brief, p, below)
     order = placing_order(brief, rng, spaces, p, grow, aff, fixed or ())
     if not order and not fixed:
@@ -867,11 +962,15 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
                     if ns.key not in pool or pool[ns.key].score < ns.score:
                         pool[ns.key] = ns
         if not pool:
+            if ahead is not None and attempt is not None:
+                raise _DeadEnd
             return []
         if trace is not None:
             trace.append({"step": step, "progress": progress, "ref_planes": ref_planes, "pool": list(pool.values())})
-        beam = (ahead and _best_open(ahead, every or list(pool.values()), p.beam_width)
-                or sorted(pool.values(), key=lambda s: -s.score)[:p.beam_width])
+        open_states = _best_open(ahead, every or list(pool.values()), width) if ahead is not None else []
+        if ahead is not None and not open_states and attempt is not None:
+            raise _DeadEnd
+        beam = open_states or sorted(pool.values(), key=lambda s: -s.score)[:width]
     beam.sort(key=lambda s: -s.score)
     before = [normalise(st.placed) if normalise_output else dict(st.placed) for st in beam[:p.k]]
     results = redim_all(brief, before) if (p.redim if redim is None else redim) else before

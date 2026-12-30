@@ -40,6 +40,11 @@ and tags. `--obj` still writes the merged complex, where a shared wall is one fa
 | brief, a space | `through` | With `access: graph`, people may pass through this space to reach another. |
 | brief | `grow`, `order_variants` | How the beam grows a plan, and how many ways it tries. |
 | options, an option | `access`, `grow`, `order` | The access rule; for the beam also how the option was grown and the order of its spaces, one list per level. |
+| brief, `circulation` | `network` | With `access: graph`, the circulation as passages and links: `kind` (`tree`, `ring`, `hubs`, `enfilade`, `courtyard`, `open`), `nodes`, `links`, and `round` or `court` for the middle of a ring or a courtyard. The passages are made as `corridor` spaces, the court as a `void`. |
+| brief, `circulation.doors` | `open` | The width and height of an opening without a door leaf, between two linked passages. |
+| options, `checks` | `network` | Only when the brief has a network: every link is there and of the right kind, and a ring or a courtyard is closed. |
+| options, a door | `kind: open` | An opening without a leaf. |
+| options, `analysis` | `network` | With `access: graph`: rings, branching, and the shares of corridor and of rooms people pass through. It does not take part in the ranking. |
 | options, `scores` | `coverage_m2` | The exact figure, only when the brief has a limit. It does not take part in the ranking. |
 
 An option over `coverage_max` fails the `constraints` check, so it has `ok: false`. `cpsat` keeps to the limit with a safe

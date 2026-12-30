@@ -1,4 +1,4 @@
-"""M31 gate, parts C1 and C2 first (docs/M31.md, "Order of work" 3): doors are planned with the move. The lines of the
+"""M31 gate, parts C1, C2, A and B, with the `network` check of D1 and the measures of D3 (docs/M31.md). The lines of the
 other parts are added when they start.
 
 `test_results_unchanged`: without `access: graph` the beam is as before M31 (same baseline as M18).
@@ -9,8 +9,12 @@ docs/M31.md; its 392 failing model layouts are kept in another repository, so th
 `test_built`: options made with look-ahead verify in the kernel. `test_step_env`: `StepEnv` offers by the same rule, and
 the beam's records replay through it.
 
-Measured 2026-12-30 on 17 fixtures (seeds 0-4) and 160 programme briefs: options failing on doors 7.6% -> 3.6%; what is
-left is mostly `housing` plots too shallow for two flats and a corridor at nominal size. 0 of 1,095 good layouts refused.
+`test_network_kinds`: one brief per kind in `fixtures/network/` verifies at least 6 of 8 options on each of seeds 0-2.
+`test_span_closes_rings`: every verified ring and courtyard has a loop, also when its passages are given uneven lengths.
+`test_network_check_can_fail`: the check sees a missing link, a link of the wrong kind and a ring that is not closed.
+
+Measured 2026-12-30 on 17 fixtures (seeds 0-4) and 160 programme briefs: options failing on doors 7.6% -> 2.8%; what is
+left is all `housing` plots too shallow for two flats and a corridor at nominal size. 0 of 1,095 good layouts refused.
 """
 import json
 from functools import lru_cache
@@ -120,3 +124,79 @@ def test_step_env(name):
     for pl, d in zip(GENERATORS["beam"](brief, None, 0, derivations=ders), ders, strict=True):
         assert d["params"]["doors_ahead"] is True
         assert contacts(replay(brief, d).option()) == contacts(pl)
+
+
+# --- parts A and B: networks ---------------------------------------------------------------------------------------
+NETWORKS = sorted(p.stem for p in (ROOT / "fixtures" / "network").glob("*.yaml"))
+
+
+@lru_cache(maxsize=None)
+def built(name, seed):
+    from spacetope.pipeline import generate
+
+    return generate(GENERATORS["beam"], load(ROOT / "fixtures" / "network" / f"{name}.yaml"), seed, None, "beam")[0]
+
+
+def test_every_kind_has_a_brief():
+    from spacetope.network import KINDS, declared
+
+    assert sorted(declared(load(ROOT / "fixtures" / "network" / f"{n}.yaml"))["kind"] for n in NETWORKS) == sorted(KINDS)
+
+
+@pytest.mark.parametrize("seed", (0, 1, 2))
+@pytest.mark.parametrize("name", NETWORKS)
+def test_network_kinds(name, seed):
+    options = built(name, seed)
+    ok = [o for o in options if o.ok]
+    print(json.dumps({"brief": name, "seed": seed, "verified": len(ok), "options": len(options), **options[0].analysis["network"]}))
+    assert len(options) == 8 and len(ok) >= 6
+    for o in ok:
+        assert o.report.checks["network"][0]
+        assert o.realised.brief.required_pairs() <= {frozenset((c[0], c[2])) for c in contacts(o.placement)}
+        if name in ("ring_office", "court_house"):
+            assert o.analysis["network"]["rings"] >= 1
+
+
+@pytest.mark.parametrize("name", ("ring_office", "court_house"))
+def test_span_closes_rings(name):
+    """The lengths are uneven on purpose: no four passages close a loop as given, so the `span` move has to fit them."""
+    import random
+
+    from spacetope.brief import Brief
+    from spacetope.network import measures
+    from spacetope.doors import plan_doors
+
+    raw = load(ROOT / "fixtures" / "network" / f"{name}.yaml").to_dict()
+    spans = 0
+    for i in range(6):
+        rng = random.Random(i)
+        d = json.loads(json.dumps(raw))
+        for n in d["circulation"]["network"]["nodes"]:
+            n["l"] = round(rng.uniform(5, 9.5), 1)
+        brief, ders = prepare(Brief.from_dict(d))[0], []
+        pls = GENERATORS["beam"](brief, None, 0, derivations=ders)
+        ok = [pl for pl in pls if preverify(brief, pl)[0]]
+        assert len(ok) >= 6, f"{name} {i}: {len(ok)} of {len(pls)}"
+        assert all(measures(brief, pl, plan_doors(brief, pl)[0])["rings"] >= 1 for pl in ok)
+        spans += sum(m.align == "span" for x in ders for lv in x["levels"] for m in lv["moves"])
+        for pl, x in zip(pls[:2], ders):
+            assert contacts(replay(brief, json.loads(json.dumps({**x, "levels": [{**lv, "moves": [m.to_dict() for m in lv["moves"]]}
+                                                                                 for lv in x["levels"]]}))).option()) == contacts(pl)
+    assert spans > 0
+
+
+def test_network_check_can_fail():
+    from dataclasses import replace
+
+    from spacetope.network import check
+
+    o = next(o for o in built("ring_office", 0) if o.ok)
+    brief, pl, doors = o.realised.brief, o.placement, o.realised.doors
+    assert check(brief, pl, doors)[0]
+    i = next(i for i, d in enumerate(doors) if d.kind == "open")
+    ok, why = check(brief, pl, doors[:i] + doors[i + 1:])
+    assert not ok and "is missing" in why and "not closed" in why
+    ok, why = check(brief, pl, [replace(d, kind="room") if j == i else d for j, d in enumerate(doors)])
+    assert not ok and "should be of kind open" in why
+    moved = {**pl, "stair": replace(pl["stair"], x=pl["stair"].x + 50_000)}
+    assert "does not run along" in check(brief, moved, doors)[1]

@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 
 from .brief import Brief
 from .circulation import door_kind, door_spec, entries
+from .network import open_pairs
 from .units import to_mm
 
 from .solve.grid import touches  # noqa: E402  (pure integer geometry, no topologicpy)
@@ -72,10 +73,12 @@ def _contact_fronts(brief: Brief) -> list[Front]:
 
 
 def door_kind_for(brief: Brief, a: str, b: str) -> str | None:
-    """'room' | 'stair' | 'lift' when the pair needs a door, else None (circulation briefs only)."""
+    """'room' | 'stair' | 'lift' | 'open' when the pair needs a door, else None (circulation briefs only)."""
     if frozenset((a, b)) not in door_rule(brief).pairs:
         return None
     sa, sb = brief.space(a), brief.space(b)
+    if frozenset((a, b)) in open_pairs(brief):
+        return "open"
     shaft = sa if sa.is_shaft else sb if sb.is_shaft else None
     return "room" if shaft is None else door_kind(shaft.program)
 
@@ -97,8 +100,8 @@ def corridor_opening_mm(brief: Brief, a: str, b: str) -> int:
     """Two corridor segments of one level's spine meet over the full corridor width: an opening, not a door (M15b).
     0 when the pair is not two corridors on the same level."""
     sa, sb = brief.space(a), brief.space(b)
-    if sa.program != "corridor" or sb.program != "corridor":
-        return 0
+    if sa.program != "corridor" or sb.program != "corridor" or brief.access == "graph":
+        return 0                     # under `access: graph` two passages meet as their link says (M31)
     la, lb = sa.wishes.get("level"), sb.wishes.get("level")
     if la is None or lb is None or int(la) != int(lb):
         return 0
@@ -177,7 +180,7 @@ from .solve.grid import Box, OPPOSITE, overlap_len  # noqa: E402
 class Door:
     a: str            # the space on whose wall `side` the door sits
     b: str            # the space it opens into
-    kind: str         # room | stair | lift
+    kind: str         # room | stair | lift | open (no leaf, M31)
     level: int
     side: str         # side of `a` facing `b`
     plane_mm: int     # x (for ±x) or y (for ±y) coordinate of the shared wall

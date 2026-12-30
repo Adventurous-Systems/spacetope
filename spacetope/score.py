@@ -12,6 +12,7 @@ from .doors import access_graph, door_graph  # access_graph is re-exported; it l
 from .placement import Placement
 from .realise import Realised
 from .solve.grid import overlap_len, touches
+from .network import measures
 from .tgraph import NamedGraph
 from .units import to_mm
 
@@ -159,7 +160,8 @@ def analysis(r: Realised) -> dict:
     if connected and g.number_of_nodes() > 1:
         depth = {"diameter": g.diameter(), "mean_depth": round(g.mean_depth(top), 4)}
     routes = vertical_routes(r.brief, g)
-    return {**routes, "walk_nodes": g.number_of_nodes(), "walk_edges": g.number_of_edges(), "connected": connected,
+    shape = {"network": measures(r.brief, r.placement, r.doors or [])} if r.brief.access == "graph" else {}
+    return {**shape, **routes, "walk_nodes": g.number_of_nodes(), "walk_edges": g.number_of_edges(), "connected": connected,
             "busiest": top, "busiest_betweenness": round(btw[top], 4),
             "cut_spaces": sorted(g.cut_nodes()), "bridge_doors": sorted(sorted(e) for e in g.bridges()), **depth}
 

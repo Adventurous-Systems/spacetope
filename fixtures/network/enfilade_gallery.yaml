@@ -1,0 +1,29 @@
+# Galleries entered one from the next (M31, kind: enfilade).
+name: enfilade_gallery
+levels: 1
+level_height: 3
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  entry:
+    - {space: gallery_1, from: exterior}
+  network:
+    kind: enfilade
+    links:
+      - [gallery_1, gallery_2]
+      - [gallery_2, gallery_3]
+      - [gallery_3, gallery_4]
+      - [gallery_4, gallery_5]
+      - [gallery_5, gallery_6]
+spaces:
+  - {name: gallery_1, w: 7.2, l: 5.8, h: 3, program: room, through: true}
+  - {name: gallery_2, w: 6.1, l: 5.3, h: 3, program: room, through: true}
+  - {name: gallery_3, w: 8.4, l: 6.2, h: 3, program: room, through: true}
+  - {name: gallery_4, w: 5.7, l: 5.1, h: 3, program: room, through: true}
+  - {name: gallery_5, w: 6.8, l: 5.9, h: 3, program: room, through: true}
+  - {name: gallery_6, w: 7.6, l: 4.9, h: 3, program: room, through: true}
+  - {name: office, w: 3.4, l: 2.9, h: 3, program: room}
+  - {name: store, w: 3.1, l: 2.7, h: 3, program: room}
+contacts:
+  - [gallery_1, office]
+  - [gallery_6, store]

@@ -165,6 +165,9 @@
       "jamb": {
        "type": "number",
        "minimum": 0
+      },
+      "open": {
+       "$ref": "#/$defs/door"
       }
      }
     },
@@ -194,6 +197,125 @@
       },
       "additionalProperties": false
      }
+    },
+    "network": {
+     "type": "object",
+     "description": "with access: graph, the passages people walk through and how they meet",
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "tree",
+        "ring",
+        "hubs",
+        "enfilade",
+        "courtyard",
+        "open"
+       ]
+      },
+      "round": {
+       "type": "string",
+       "description": "ring: the space it goes round"
+      },
+      "court": {
+       "type": "object",
+       "required": [
+        "w",
+        "l"
+       ],
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "w": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "l": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "level": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "tol": {
+         "$ref": "#/$defs/tol"
+        }
+       },
+       "additionalProperties": false
+      },
+      "nodes": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "name",
+         "w",
+         "l"
+        ],
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "l": {
+          "anyOf": [
+           {
+            "type": "number",
+            "exclusiveMinimum": 0
+           },
+           {
+            "const": "from_rooms"
+           }
+          ]
+         },
+         "level": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "tol": {
+          "$ref": "#/$defs/tol"
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "links": {
+       "type": "array",
+       "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 3,
+        "prefixItems": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "string"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "enum": [
+             "open",
+             "door"
+            ]
+           }
+          },
+          "additionalProperties": false
+         }
+        ]
+       }
+      }
+     },
+     "additionalProperties": false
     }
    }
   },
@@ -254,7 +376,8 @@
     "corridor",
     "hub",
     "core",
-    "coalesce"
+    "coalesce",
+    "network"
    ],
    "description": "how the beam grows the plan; corridor when absent"
   },

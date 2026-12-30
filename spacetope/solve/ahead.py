@@ -15,9 +15,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
+from .. import network
 from ..brief import Brief
 from ..doors import HSIDES, closed_entries, door_rule, entry_need_mm, exterior_entries, required_overlap_mm
-from .grid import Box, bounds, touches
+from .grid import Box, any_intersection, bounds, touches
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,38 @@ class Link:
     """`space` shares `need[t]` mm of wall with one of `targets`."""
     space: str
     targets: tuple[str, ...]
+
+
+def is_passage(brief: Brief, name: str) -> bool:
+    """A passage of a network: its length follows from what it joins (M31 B)."""
+    return brief.access == "graph" and brief.space(name).program == "corridor"
+
+
+def spans(brief: Brief, name: str, hosts, placed: dict[str, Box], height: int, z: int | None):
+    """(host, side, (low end, high end) from the host's low end, box): `name` laid along each side of each host. Its ends
+    stop where something starts or ends: the host's corners, the same a passage's width further on, so that the next one
+    can turn the corner, and the faces of the placed spaces it has to meet. Only lengths inside its band."""
+    s = brief.space(name)
+    w, (lo_l, hi_l) = s.nominal_mm("w"), s.band("l")
+    meets = {m for p in brief.contacts if name in p for m in p} - {name}
+    wide = max([w, *(brief.space(m).nominal_mm("w") for m in meets if brief.space(m).program == "corridor")])
+    for host in hosts:
+        h = placed[host]
+        for side in HSIDES:
+            across, along = ("x", "y") if side in ("+x", "-x") else ("y", "x")
+            a, b = h.interval(along)
+            edge = h.interval(across)[1] if side[0] == "+" else h.interval(across)[0] - w
+            ends = {a - wide, a, b, b + wide} | {e for m in meets if m in placed for e in placed[m].interval(along)}
+            for lo in sorted(ends):
+                for hi in sorted(ends):
+                    if lo_l <= hi - lo <= hi_l and lo < b and hi > a:
+                        at = h.z if z is None else z
+                        yield host, side, (lo - a, hi - a), (Box(edge, lo, at, w, hi - lo, height) if across == "x"
+                                                             else Box(lo, edge, at, hi - lo, w, height))
+
+
+def _within(box: Box, envelope: dict[str, int]) -> bool:
+    return box.w <= envelope["w"] and box.l <= envelope["l"]
 
 
 class Ahead:
@@ -44,6 +77,7 @@ class Ahead:
             if a in self.names and here:                 # a link to another level is that level's business
                 links[Link(a, here)] = None
         self.links = list(links)
+        self.ring = [n for n in network.round_names(brief) if n in self.names]
         self.entries = set(exterior_entries(brief)) & self.names
 
     # --- the question -------------------------------------------------------------------------------------------
@@ -51,7 +85,10 @@ class Ahead:
         """The first space whose links can no longer all be made, or an entry walled in, or None."""
         if closed := closed_entries(self.brief, placed):
             return closed[0]
-        going_on = len(placed) < len(self.names)         # a corridor still grows as spaces join it
+        if self.ring and all(n in placed for n in self.ring) and network.walled_round(self.brief, placed):
+            return self.ring[0]
+        # a corridor still grows as spaces join it; the passages of a network have to meet when they are laid (M31 B)
+        going_on = len(placed) < len(self.names) and self.brief.access != "graph"
         groups: dict[str, list[tuple[str, ...]]] = {}    # unplaced space -> placed spaces it must reach, one of each group
         for ln in self.links:
             waiting = [t for t in ln.targets if t not in placed]
@@ -140,6 +177,16 @@ class Ahead:
                 for size in turns:
                     if self._slot(name, host, side, size, rest, placed, frame):
                         return True
+        return is_passage(self.brief, name) and self._spans_fit(name, first, rest, placed, frame)
+
+    def _spans_fit(self, name, first, rest, placed, frame) -> bool:
+        """The same for a passage at the lengths the beam's `span` move may give it (M31 B)."""
+        for host, side, _, box in spans(self.brief, name, first, placed, placed[first[0]].h, None):
+            now = {**placed, name: box}
+            if (self._joined(name, host, now) and all(any(self._joined(name, t, now) for t in g) for g in rest)
+                    and not any_intersection(box, list(placed.values()))
+                    and (frame is None or _within(bounds([*placed.values(), *self.context, box]), self.envelope))):
+                return True
         return False
 
     def _face(self, host: str, box: Box, axis: str) -> tuple[int, int]:

@@ -137,7 +137,7 @@ class Brief:
     void: dict | None = None  # {blocks: [{boundary: [[x, y], ...], levels: [from, to]}]}: the volume to fill (M29)
     expanded: bool = False  # True once circulation has been expanded into concrete spaces
     no_doors: list[tuple[str, str]] = field(default_factory=list)  # contacts marked {door: false} (M30)
-    grow: str | None = None  # how the beam grows the plan: corridor (default) | hub | core | coalesce (M30)
+    grow: str | None = None  # how the beam grows the plan: corridor (default) | hub | core | coalesce (M30) | network (M31)
     order_variants: int = 1  # how many growing orders the beam tries, its own first (M30)
 
     def __post_init__(self) -> None:
@@ -324,6 +324,8 @@ def generated_names(brief: "Brief") -> list[str]:
             out += [nm for nm in corridor_names(brief, k) if nm != f"corridor_{k}"]
     for key in ("stairs", "lifts"):
         out += [str(item["name"]) for item in (circ.get(key) or []) if "name" in item]
+    from .network import node_names  # lazy: network imports this module
+    out += node_names(brief)
     return out
 
 

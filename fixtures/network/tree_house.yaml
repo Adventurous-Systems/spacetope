@@ -1,0 +1,36 @@
+# A long house: a hall with a passage to the bedrooms and another to the living rooms (M31, kind: tree).
+name: tree_house
+levels: 1
+level_height: 3
+circulation:
+  access: graph
+  doors: {room: {w: 0.9, h: 2.1}, jamb: 0.1}
+  entry:
+    - {space: hall, from: exterior}
+  network:
+    kind: tree
+    nodes:
+      - {name: hall, w: 1.8, l: 3.6}
+      - {name: bed_passage, w: 1.2, l: from_rooms}
+      - {name: day_passage, w: 1.4, l: from_rooms}
+    links:
+      - [hall, bed_passage]
+      - [hall, day_passage]
+spaces:
+  - {name: bed1, w: 4, l: 3.6, h: 3, program: room}
+  - {name: bed2, w: 3.7, l: 3.2, h: 3, program: room}
+  - {name: bed3, w: 3.3, l: 3, h: 3, program: room}
+  - {name: bath, w: 2.3, l: 2.2, h: 3, program: room}
+  - {name: living, w: 5.6, l: 4.4, h: 3, program: room}
+  - {name: kitchen, w: 3.9, l: 3.4, h: 3, program: room}
+  - {name: study, w: 3.1, l: 2.9, h: 3, program: room}
+  - {name: wc, w: 1.3, l: 1.9, h: 3, program: room}
+contacts:
+  - [bed_passage, bed1]
+  - [bed_passage, bed2]
+  - [bed_passage, bed3]
+  - [bed_passage, bath]
+  - [day_passage, living]
+  - [day_passage, kitchen]
+  - [day_passage, study]
+  - [hall, wc]
