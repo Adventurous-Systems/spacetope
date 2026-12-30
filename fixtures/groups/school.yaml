@@ -1,0 +1,45 @@
+# Not a hospital: a school of three departments and a shared front. Areas are ordinary planning values of ours, to be checked.
+name: school
+level_height: 3.6
+void: {blocks: [{boundary: [[0, 0], [90, 0], [90, 80], [0, 80]], levels: [0, 1]}]}
+circulation:
+  corridor: {w: 3.0}
+  stairs: [{name: stair_1, w: 5.6, l: 3.0}, {name: stair_2, w: 5.6, l: 3.0}]
+  lifts: [{name: lift, w: 2.0, l: 3.0}]
+groups:
+  - name: front
+    level: 0
+    circulation: shared
+    spaces:
+      - {name: foyer, area: 60, min_width: 5}
+      - {name: office, area: 16, count: 3, affinities: [{exterior: true}]}
+      - {name: library, area: 90, min_width: 6, affinities: [{exterior: true}]}
+  - name: humanities
+    level: 0
+    corridor: 2.4
+    spaces:
+      - {name: classroom, area: 56, count: 8, min_width: 6, affinities: [{exterior: true, strength: must}]}
+      - {name: group_room, area: 16, count: 2}
+      - {name: staff_room, area: 24}
+      - {name: wc, area: 16, count: 2}
+      - {name: store, area: 10}
+  - name: science
+    level: 1
+    corridor: 2.4
+    affinities: [{stack: humanities}]
+    spaces:
+      - {name: laboratory, area: 84, count: 4, min_width: 7, affinities: [{exterior: true, strength: must}]}
+      - {name: preparation, area: 40}
+      - {name: chemical_store, area: 10, via: preparation, min_width: 2}
+      - {name: classroom, area: 56, count: 2, min_width: 6, affinities: [{exterior: true, strength: must}]}
+      - {name: wc, area: 16, count: 2}
+  - name: arts
+    level: 1
+    corridor: 2.4
+    spaces:
+      - {name: studio, area: 90, count: 2, min_width: 7, affinities: [{exterior: true, strength: must}]}
+      - {name: kiln, area: 12, via: studio_1, min_width: 2.4}
+      - {name: workshop, area: 100, min_width: 7, affinities: [{exterior: true}]}
+      - {name: music, area: 65, min_width: 6}
+      - {name: practice, area: 9, count: 3}
+      - {name: store, area: 14}

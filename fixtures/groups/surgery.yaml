@@ -1,0 +1,7 @@
+# One surgery department on one storey, four theatres.
+name: surgery
+level_height: 4.2
+void: {blocks: [{boundary: [[0, 0], [80, 0], [80, 70], [0, 70]], levels: [0, 0]}]}
+circulation: {corridor: {w: 3.0}, doors: {room: {w: 1.2, h: 2.1}, jamb: 0.1}}
+groups:
+  - {name: surgery, unit: surgery}

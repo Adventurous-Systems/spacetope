@@ -386,6 +386,9 @@ def solve(brief: Brief, kind: str = "power", seed: int = 0, positions: dict | No
           scales: dict | None = None, relaxed: bool = True, iters: int | None = None, **params) -> dict:
     """One state of the contraption: where the bodies are, the storey cells cut from them, and every reading of
     `layout`. No kernel. `scales` inflates rooms (name -> factor of the asked area)."""
+    if brief.groups:            # departments are laid out as wings; there are no bodies to float (M49 C)
+        from . import wings
+        return wings.solve(brief, seed)
     t0 = time.perf_counter()
     f = _st.prepare(brief, seed)
     start = {n: tuple(v) for n, v in (positions or {}).items()}

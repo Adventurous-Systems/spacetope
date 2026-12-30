@@ -218,6 +218,7 @@ Small briefs return options in seconds. The 64-space three-level school takes ab
 | `spacetope floors BRIEF [--generator beam\|cpsat]` | Find how many floors a brief needs within its envelope. |
 | `spacetope export --stem STEM --obj F.obj --json F.json` | Write OBJ and JSON of an option saved with `--save`. |
 | `spacetope programme NAME --seeds 0-99 --out DIR` | Draw briefs from a building programme (see below). `--dataset rows.jsonl` writes training rows instead. |
+| `spacetope volume BRIEF [--build] [--out STEM] [--svg F]` | A brief with `groups`: lay departments out as wings. `--build` checks in topologic that each is one maximal cell; `--out` writes rooms and departments as BREP. |
 | `spacetope volume BRIEF [--kind power] [--scales JSON] [--free]` | Float a schedule as bodies on springs in a void and cut storey cells. `--free` also builds the free-cell sketch. |
 | `python bench.py --out bench/scoreboard.csv` | Scoreboard over every generator, brief and seed. |
 | `python bench.py --fixtures all --seeds 0-1 --per-option out/options.csv --save-placements out/placements` | Also a row per option and every placement; `--resume` continues a stopped run. |
@@ -353,6 +354,24 @@ placement.
 | `two_levels_stair`, `school_wing` | 12, 14 | 2 |
 | `three_levels_core`, `apartments_four_levels` | 15, 14 | 3, 4 |
 | `small_hospital`, `school_three_levels` | 51, 64 | 2, 3 |
+
+### Departments
+
+A brief may group its rooms. A group is a department: one connected solid with its own corridor, or a small one that shares.
+
+```yaml
+groups:
+  - {name: surgery, unit: surgery, level: 1}                    # a unit type from units/
+  - {name: recovery, unit: recovery_unit, level: 2, affinities: [{stack: surgery}]}
+  - name: pharmacy
+    level: 0
+    circulation: shared
+    spaces: [{name: counter, area: 16}, {name: dispensary, area: 36}, {name: drug_store, area: 18, via: dispensary}]
+```
+
+`spacetope volume fixtures/groups/hospital.yaml --svg hospital.svg --build` lays it out as wings off a street, gives every room its area, says what hangs
+over the storey below, and checks in topologic that each department is one maximal cell. In the browser: **volume**, then a brief under `groups/`.
+Format, sources of the room areas and limits: `docs/M49.md` part C.
 
 ### A void to fill: bodies on springs
 

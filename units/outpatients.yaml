@@ -1,0 +1,17 @@
+# Outpatient consulting. Consulting rooms at the 16.5 m2 of HBN 26, treatment room HBN 04-01; the rest are planning values of ours.
+name: outpatients
+source: "consulting: HBN 26; treatment: HBN 04-01; others: planning values, to be checked"
+circulation: own
+corridor: 2.4
+front: [reception, waiting]
+spaces:
+  - {name: reception, area: 12}
+  - {name: waiting, area: 36, affinities: [{exterior: true}]}
+  - {name: consulting, area: 16.5, count: 10, affinities: [{exterior: true}]}
+  - {name: treatment, area: 16, count: 2}
+  - {name: clean_utility, area: 12}
+  - {name: dirty_utility, area: 12}
+  - {name: patient_wc, area: 4.5, count: 2, min_width: 1.5}
+  - {name: store, area: 12}
+  - {name: office, area: 16, affinities: [{exterior: true}]}
+  - {name: staff_rest, area: 15}

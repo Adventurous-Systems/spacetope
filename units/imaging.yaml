@@ -1,0 +1,18 @@
+# Imaging: two X-ray rooms and a scanner, each run from its control room. All areas are planning values of ours, to be checked.
+name: imaging
+source: "planning values, to be checked"
+circulation: own
+corridor: 2.4
+front: [reception, waiting]
+spaces:
+  - {name: reception, area: 10}
+  - {name: waiting, area: 20}
+  - {name: xray, area: 33, count: 2, min_width: 4.5}
+  - {name: xray_control, area: 7, per: xray, via: xray, min_width: 1.8}
+  - {name: scanner, area: 42, min_width: 5}
+  - {name: scanner_control, area: 12, via: scanner, min_width: 2.4}
+  - {name: changing, area: 5, count: 3, min_width: 1.6}
+  - {name: ultrasound, area: 16, count: 2}
+  - {name: reporting, area: 14}
+  - {name: patient_wc, area: 4.5, min_width: 1.5}
+  - {name: store, area: 12}

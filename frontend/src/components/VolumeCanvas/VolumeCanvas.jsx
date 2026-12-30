@@ -8,17 +8,21 @@ import './VolumeCanvas.css';
 
 // data is z-up in metres; three is y-up: (x, y, z) -> (x, z, -y), the same turn the GLB export makes
 const up = (x, y, z) => [x, z, -y];
-const FILL = { room: '#c8703f', corridor: '#74c2cc', stair: '#3d8f9a' };
+const FILL = { room: '#c8703f', corridor: '#74c2cc', stair: '#3d8f9a', elevator: '#756bb1' };
+export const TINT = ['#e2a07a', '#8fb996', '#d8c26a', '#9fb4d9', '#d79ab5', '#b7a58c', '#93c9c4', '#c3a6dd', '#c9d08a', '#e6b8a2', '#8aa6a3', '#b58ea0'];
+/** department -> colour, in the order the brief lists them */
+export const tints = (result) => Object.fromEntries((result.groups || []).filter((g) => !g.parent).map((g, i) => [g.name, TINT[i % TINT.length]]));
 
-function Cell({ cell, H, dim }) {
+function Cell({ cell, H, dim, color, lit }) {
   const geometry = useMemo(() => {
     const shape = new THREE.Shape(cell.ring.map((p) => new THREE.Vector2(p[0], p[1])));
+    (cell.holes || []).forEach((h) => shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p[0], p[1])))));
     return new THREE.ExtrudeGeometry(shape, { depth: (cell.levels[1] - cell.levels[0] + 1) * H, bevelEnabled: false });
   }, [cell, H]);
   const edges = useMemo(() => new THREE.EdgesGeometry(geometry), [geometry]);
   return (
     <group position={[0, cell.levels[0] * H, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <mesh geometry={geometry}><meshStandardMaterial color={FILL[cell.program] || '#999'} transparent opacity={dim ? 0.28 : 0.85} depthWrite={!dim} /></mesh>
+      <mesh geometry={geometry}><meshStandardMaterial color={lit ? '#ffe066' : color || FILL[cell.program] || '#999'} transparent opacity={dim ? 0.28 : 0.85} depthWrite={!dim} /></mesh>
       <lineSegments geometry={edges}><lineBasicMaterial color="#3a2a20" /></lineSegments>
     </group>
   );
@@ -52,13 +56,20 @@ function Scene() {
   const pins = useVolumeStore((s) => s.pins);
   const { select, moveBody } = useVolumeStore.getState();
   const H = result.level_height;
+  const tint = tints(result);
+  const storey = useVolumeStore((s) => s.storey);
+  const shown = result.cells.filter((c) => storey === null || (c.levels[0] <= storey && c.levels[1] >= storey));
   const at = Object.fromEntries(result.bodies.map((b) => [b.name, up(b.x, b.y, b.z)]));
   return (
     <group>
       {result.storeys.map((s) => [0, 1].map((t) => (
         <Line key={`${s.level}-${t}`} points={[...s.ground, s.ground[0]].map((p) => up(p[0], p[1], (s.level + t) * H))} color="#8a8378" lineWidth={1} />
       )))}
-      {show.cells && result.cells.map((c) => <Cell key={c.name} cell={c} H={H} dim={show.bodies} />)}
+      {show.cells && shown.map((c) => {
+        const top = (c.group || '').split('/')[0];
+        return <Cell key={c.name} cell={c} H={H} dim={show.bodies && result.bodies.length > 0} color={c.program === 'corridor' && top ? '#f4efe6' : tint[top]}
+                     lit={selected !== null && (c.group === selected || top === selected)} />;
+      })}
       {show.springs && result.springs.filter(([a, b]) => at[a] && at[b]).map(([a, b]) => (
         <Line key={`${a}|${b}`} points={[at[a], at[b]]} color="#0d5c66" lineWidth={1.5} />
       ))}
@@ -71,15 +82,21 @@ function Scene() {
 
 export default function VolumeCanvas() {
   const s = useVolumeStore();
+  const grouped = s.result?.kind === 'wings';
   useEffect(() => { s.loadFixtures(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { window.__volume = { bodies: s.result?.bodies?.length || 0, cells: s.result?.cells?.length || 0 }; }, [s.result]);
+  useEffect(() => { window.__volume = { bodies: s.result?.bodies?.length || 0, cells: s.result?.cells?.length || 0, groups: s.result?.groups?.length || 0 }; }, [s.result]);
   // look at the middle of the void; nothing in the scene is moved, so a body's handle sits on the body
   const target = useMemo(() => {
-    const g = s.result?.ground;
+    const g = grouped ? s.result.cells.flatMap((c) => c.ring) : s.result?.ground;     // a building of departments leaves much of its void empty
     if (!g) return [0, 0, 0];
     const xs = g.map((q) => q[0]); const ys = g.map((q) => q[1]);
     return [(Math.min(...xs) + Math.max(...xs)) / 2, (s.result.levels * s.result.level_height) / 2, -(Math.min(...ys) + Math.max(...ys)) / 2];
-  }, [s.result?.ground, s.result?.levels, s.result?.level_height]);
+  }, [s.result?.ground, s.result?.levels, s.result?.level_height]); // eslint-disable-line react-hooks/exhaustive-deps
+  const back = useMemo(() => {        // how far to stand off: 1 for the void briefs, more for a large building
+    if (!grouped) return 1;
+    const xs = s.result.cells.flatMap((c) => c.ring.map((q) => q[0])); const ys = s.result.cells.flatMap((c) => c.ring.map((q) => q[1]));
+    return Math.max(1, Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 48);
+  }, [grouped, s.result?.ground]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="volume volume--dark" data-testid="volume-canvas">
       <div className="volume__bar">
@@ -87,11 +104,14 @@ export default function VolumeCanvas() {
           <option value="">void brief…</option>
           {s.fixtures.map((f) => <option key={f.name} value={f.name}>{f.name} ({f.spaces} rooms)</option>)}
         </select>
-        {['voronoi', 'power', 'slice', 'grid', 'hex'].map((k) => (
+        {!grouped && ['voronoi', 'power', 'slice', 'grid', 'hex'].map((k) => (
           <button key={k} className={k === s.kind ? 'primary' : ''} disabled={!s.brief} onClick={() => s.setKind(k)} data-testid={`vkind-${k}`}>{k}</button>
         ))}
         <label>seed <input type="number" value={s.seed} min={0} style={{ width: 48 }} onChange={(e) => s.setSeed(parseInt(e.target.value, 10) || 0)} /></label>
-        {['bodies', 'cells', 'springs'].map((w) => (
+        {grouped && [null, ...s.result.storeys.map((q) => q.level)].map((k) => (
+          <button key={`${k}`} className={s.storey === k ? 'primary' : ''} onClick={() => s.setStorey(k)} data-testid={`storey-${k ?? 'all'}`}>{k === null ? 'all storeys' : `storey ${k}`}</button>
+        ))}
+        {!grouped && ['bodies', 'cells', 'springs'].map((w) => (
           <button key={w} className={s.show[w] ? 'primary' : ''} onClick={() => s.toggle(w)} data-testid={`show-${w}`}>{w}</button>
         ))}
         {s.pins.length > 0 && <button onClick={s.unpin}>release {s.pins.length} pinned</button>}
@@ -101,7 +121,7 @@ export default function VolumeCanvas() {
       {s.error && <div className="volume__error" data-testid="volume-error">{s.error}</div>}
       {s.result ? (
         <div className="volume__model">
-          <Canvas camera={{ position: [target[0] + 50, target[1] + 42, target[2] + 55], fov: 32 }} onPointerMissed={() => s.select(null)}>
+          <Canvas key={s.brief?.name} camera={{ position: [target[0] + 50 * back, target[1] + 42 * back, target[2] + 55 * back], fov: 32 }} onPointerMissed={() => s.select(null)}>
             <ambientLight intensity={0.7} />
             <directionalLight position={[6, 10, 5]} intensity={1.2} />
             {s.sketch ? <Suspense fallback={null}><ComplexScene glbUrl={s.sketch.glb_url} opacity={0.9} /></Suspense> : <Scene />}

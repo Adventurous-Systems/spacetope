@@ -81,7 +81,8 @@ plans the pass only chooses the side of the corridor; moving rooms across it is 
 as duplicates, so a brief can return fewer distinct options.
 
 2026-12-30, M49 A: the `field` mode is gone (command, API, canvas, briefs). `volume` keeps its results exactly: 210 solves
-compared before and after. Next, `volume` is rebuilt on cells grouped into rooms and departments: `docs/M49.md`.
+compared before and after. Then M49 C: `groups` in the brief, departments as
+wings off a street, each one maximal cell in topologic; unit types for hospitals in `units/`; briefs in `fixtures/groups/` (`docs/M49.md`).
 
 2026-11-23, M25–M28 (removed 2026-12-30 except the measure and the tessellations; branch `m25-field`): a second kind of brief. A **field
 brief** gives a site outline, one or more paths and a schedule of rooms with areas and affinities; contacts are

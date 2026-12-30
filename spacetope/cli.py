@@ -302,6 +302,33 @@ def cmd_programme(args) -> int:
     return 0 if (rows or written) else 1
 
 
+def _volume_groups(brief, args) -> int:
+    """M49 C: departments as wings. `--build` proves the result in topologic, `--out` writes the rooms and the departments as solids."""
+    from . import storeys, wings
+    from .viz.plan import write_svg
+    try:
+        r = wings.solve(brief, args.seed)
+        out = {k: v for k, v in r.items() if k not in ("cells", "positions", "ground", "bodies", "springs", "room_levels", "affinity")}
+        if args.svg:
+            out["svg"] = str(write_svg([r], args.svg))
+        if args.build or args.out:
+            from .cells import check_groups, verify_layout
+            b = wings.build(brief, args.seed)
+            rep = verify_layout(b.brief, b.layout)
+            out["topologic"] = rep.to_dict()
+            if rep.realised is not None:
+                ok, detail, solids = check_groups(b.brief, b.groups, rep.realised)
+                out["topologic"]["checks"]["maximal_cells"] = {"passed": ok, "detail": detail}
+                out["topologic"]["ok"] = rep.ok and ok
+                if args.out:
+                    from .cells import save_solids
+                    out["written"] = save_solids(rep.realised, solids, args.out)
+    except storeys.VolumeInvalid as e:
+        raise _invalid(e.problems) from e
+    emit(out)
+    return 0
+
+
 def cmd_volume(args) -> int:
     """M29: float a schedule as bodies on springs in a void of stacked blocks, and cut storey cells from them."""
     from . import storeys, volume
@@ -309,6 +336,8 @@ def cmd_volume(args) -> int:
     brief = _load(args.brief, prepared=False)
     kinds = tuple(args.kind.split(",")) if args.kind != "all" else KINDS
     scales = json.loads(args.scales) if args.scales else None
+    if brief.groups:
+        return _volume_groups(brief, args)
     if not brief.void:      # a box brief: its envelope becomes the void and its corridor a path
         brief = volume.from_brief(brief)
     if args.write:
@@ -427,6 +456,8 @@ def main(argv=None) -> int:
     vo.add_argument("--svg", help="write plan drawings of the solves here")
     vo.add_argument("--write", help="write the volume brief here (a box brief is converted first)")
     vo.add_argument("--free", action="store_true", help="also build the free-cell sketch in topologic and report it")
+    vo.add_argument("--build", action="store_true", help="a brief with groups: build it in topologic and check that every group is one maximal cell")
+    vo.add_argument("--out", help="a brief with groups: write STEM.rooms.brep, STEM.groups.brep and STEM.groups.json here")
     vo.set_defaults(fn=cmd_volume)
     pt = sub.add_parser("planted", help="briefs with a known exact solution, written from a planted placement")
     pt.add_argument("--family", required=True, choices=["A", "a", "B", "b"], help="A: cut rectangle; B: corridor-served")

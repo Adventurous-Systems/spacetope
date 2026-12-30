@@ -952,7 +952,7 @@ Small exact units are grouped into rooms of any outline, rooms into departments,
 |---|---|---|
 | A | `field` mode removed, `spacetope/storeys.py` keeps what `volume` shared with it | **done 2026-12-30** |
 | B | Units into rooms, circulation as a group, the ten checks | next |
-| C | `groups` in the brief: departments, unit types, suggestions from affinities (takes over M40's `zones` and M46's declaration) | after B |
+| C | `groups` in the brief: departments as wings, each one maximal cell; unit types from published guidance (takes over M40's `zones` and M46's declaration) | **done 2026-12-30** for `volume`; 20 of 20 pass |
 | D | An option from `rooms` opened in `volume` | after B |
 | E | Rooms that are not orthogonal: diagonal units, turned grids per group, site-fitted units | after B |
 | F, G, H | Editing; doors and windows on any wall; the contract | after D |
@@ -1069,6 +1069,7 @@ Small exact units are grouped into rooms of any outline, rooms into departments,
 | 2026-12-30 | **Benchmark tools brought over:** `bench.py` writes a row per option, saves placements and resumes; `bench/validate.py` injects faults; `spacetope planted` and `bench/planted_run.py` use briefs with a known solution; `bench/discrimination.py` | They judge any generator, not only the paper's runs. The recorded runs and the paper's own scripts stay on their branch. Rows name the kind of computer, never its host name. Ports move to 5273 (canvas) and 8100 (API) so that AFlow can keep 5173 and 8000 |
 | 2026-12-30 | **M16 stays closed.** Its test of the gap to the beam is measured with the checks it was written for | The annealer keeps only plans that pass the pre-check, so with `required_contacts` it searches on until every contact is made: `eight_rooms_corridor` now gives 4 plans on each of three seeds, adjacency 1.0. Sizes are still behind (deviation 0.003 to 0.009, the beam 0.0), and `clinic` and `house_ground` still give nothing |
 | 2026-12-30 | **`field` removed; `volume` is rebuilt on grouped cells (M49)**, before M31 C3. Departments enter the brief as `groups` | The architect found the field plans poor. In `volume`, 98 of 189 solves pass and rooms are 38 to 60 % off their areas, because the void is filled by stretching rooms; in a prototype that groups units and gives the spare ground to circulation, 18 to 21 of 22 rooms are within 10 %. Doors and windows then need writing once, for walls of any direction |
+| 2026-12-30 | **Every group is one maximal cell; small groups may share a corridor; storeys may hang over** (architect). Departments are laid out as wings of exact rectangles, not by the search over small units | Rooms get exactly their area and bend round what stands in their corner, and a wing takes 1 to 3 s. The overhang is reported, not limited |
 
 ## 6. Open questions (answer as they become blocking)
 

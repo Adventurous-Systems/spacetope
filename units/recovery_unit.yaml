@@ -1,0 +1,34 @@
+# A recovery and rehabilitation unit for 20 patients: sixteen single rooms and a four-bed room round a nurses' station, with
+# space to exercise. Beds, washing, treatment, pantry, office: HBN 04-01. Exercise and therapy: Dubai Health
+# Authority part B, Rehabilitation – Allied Health, smallest unit that has them. The day room (1.5 m2 a patient) is ours.
+name: recovery_unit
+source: "NHS England HBN 04-01 (2009); DHA Health Facility Guidelines part B, Rehabilitation – Allied Health"
+circulation: own
+corridor: 2.4
+hub: nurse_station
+hub_distance: 30
+front: [interview, visitor_wc, office]
+spaces:
+  - {name: bed, area: 19, count: 16, min_width: 3.3, affinities: [{exterior: true, strength: must}]}
+  - {name: en_suite, area: 4.5, per: bed, via: bed, min_width: 1.8}
+  - {name: four_bed_room, area: 64, min_width: 5.5, affinities: [{exterior: true, strength: must}]}
+  - {name: four_bed_shower, area: 6.5, via: four_bed_room, min_width: 1.8}
+  - {name: nurse_station, area: 15}
+  - {name: exercise, area: 45, min_width: 5, affinities: [{exterior: true}]}
+  - {name: therapy, area: 28, affinities: [{exterior: true}]}
+  - {name: practice_kitchen, area: 12}
+  - {name: day_room, area: 30, affinities: [{exterior: true}]}
+  - {name: assisted_bathroom, area: 15}
+  - {name: visitor_wc, area: 4.5, min_width: 1.5}
+  - {name: patient_wc, area: 6, min_width: 1.8}
+  - {name: treatment, area: 16}
+  - {name: medicine_room, area: 8}
+  - {name: dirty_utility, area: 12, count: 2}
+  - {name: store, area: 18}
+  - {name: equipment, area: 10}
+  - {name: disposal, area: 6}
+  - {name: pantry, area: 12}
+  - {name: cleaner, area: 8}
+  - {name: interview, area: 8}
+  - {name: office, area: 16}
+  - {name: staff_rest, area: 15}

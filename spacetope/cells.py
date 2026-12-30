@@ -89,7 +89,40 @@ def cell_dictionary(brief: Brief, name: str, p: Prism) -> dict:
          "walls": sum(len(r) for r in rings_of(p.poly))}
     if s.serves is not None:
         d["serves"] = [int(s.serves[0]), int(s.serves[1])]
+    if brief.groups:            # the keys `maximal` merges by: the department, and the group inside it
+        path = s.wishes.get("group")
+        d["group"] = path.split("/")[0] if path else "public" if s.is_circulation else name
+        d["subgroup"] = path or d["group"]
     return d
+
+
+def maximal(cc, key: str = "group") -> dict[str, list]:
+    """The maximal cells of a complex by one dictionary key, `group` for departments: value -> the solids it makes. A group in one piece
+    makes exactly one. The cells of the complex stay as they are."""
+    out: dict[str, list] = {}
+    for c in Topology.MaximalCells(cc, key=key, transferDictionaries=True, tolerance=MERGE_TOLERANCE, silent=True) or []:
+        out.setdefault(str(Dictionary.ValueAtKey(Topology.Dictionary(c), key)), []).append(c)
+    return out
+
+
+def check_groups(brief: Brief, groups: dict, r: "RealisedLayout") -> tuple[bool, str, dict[str, object]]:
+    """Every group must come out of the kernel as one maximal cell with the volume of its rooms and its corridor.
+    (passed, detail, group path -> its solid)."""
+    bad, solids = [], {}
+    tops = maximal(r.cc, "group")
+    subs = maximal(r.cc, "subgroup") if any(g.parent for g in groups.values()) else {}
+    for path, g in groups.items():
+        got = (subs if g.parent else tops).get(path, [])
+        want = sum(p.volume for n, p in r.layout.items() if ((brief.space(n).wishes.get("group") or "") + "/").startswith(path + "/")) / 1e9
+        if len(got) != 1:
+            bad.append(f"{path} is {len(got)} solids")
+            continue
+        have = Cell.Volume(got[0])
+        if abs(have - want) > 1e-4 + 1e-6 * want:
+            bad.append(f"{path} is {have:.3f} m3, its rooms {want:.3f}")
+            continue
+        solids[path] = got[0]
+    return not bad, "; ".join(bad[:3]) or f"{len(groups)} groups, each one maximal cell", solids
 
 
 @dataclass
@@ -253,3 +286,26 @@ def verify_layout(brief: Brief, layout: Layout) -> LayoutReport:
     checks["dictionaries"] = (untagged == 0, "all cells tagged" if not untagged else f"{untagged} cells have no name")
     checks["reach"], checks["affinities"] = pre["reach"], pre["affinities"]
     return LayoutReport(all(p for p, _ in checks.values()), checks, r)
+
+
+def save_solids(r: RealisedLayout, solids: dict, stem) -> dict[str, str]:
+    """`STEM.rooms.brep`, the complex with a cell per room; `STEM.groups.brep`, the outermost groups as solids; and `STEM.groups.json`, which
+    names both in file order, because a BREP keeps no dictionaries."""
+    import json
+    from pathlib import Path
+    from topologicpy.Cluster import Cluster
+    stem = Path(stem)
+    stem.parent.mkdir(parents=True, exist_ok=True)
+    tops = {k: v for k, v in solids.items() if "/" not in k}
+    out = {}
+    for part, topology in (("rooms", r.cc), ("groups", Cluster.ByTopologies(list(tops.values())) if len(tops) > 1 else next(iter(tops.values()), None))):
+        if topology is not None:
+            path = f"{stem}.{part}.brep"
+            if not Topology.ExportToBREP(topology, path, overwrite=True):
+                raise RealiseError(f"could not write {path}")
+            out[part] = path
+    named = lambda ts: [{"name": k, "at": [round(v, 4) for v in Vertex.Coordinates(Topology.InternalVertex(c, silent=True))],  # noqa: E731
+                         "volume": round(Cell.Volume(c), 4)} for k, c in ts]
+    path = f"{stem}.groups.json"
+    Path(path).write_text(json.dumps({"rooms": named(zip(r.names, r.cells)), "groups": named(tops.items())}, indent=1))
+    return {**out, "names": path}

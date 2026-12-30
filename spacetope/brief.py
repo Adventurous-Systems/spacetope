@@ -157,6 +157,7 @@ class Brief:
     #                           `boundary` and `setback` are accepted but nothing reads them since M49 A
     paths: list[dict] = field(default_factory=list)  # routes through the site, as written; read by `storeys`
     void: dict | None = None  # {blocks: [{boundary: [[x, y], ...], levels: [from, to]}]}: the volume to fill (M29)
+    groups: list[dict] = field(default_factory=list)  # departments, as written; read by `groups.expand` (M49 C)
     expanded: bool = False  # True once circulation has been expanded into concrete spaces
     no_doors: list[tuple[str, str]] = field(default_factory=list)  # contacts marked {door: false} (M30)
     grow: str | None = None  # how the beam grows the plan: corridor (default) | hub | core | coalesce (M30) | network (M31)
@@ -275,6 +276,7 @@ class Brief:
                    site=dict(d["site"]) if isinstance(d.get("site"), dict) else d.get("site"),
                    paths=[dict(p) if isinstance(p, dict) else p for p in (d.get("paths") or [])],
                    void=dict(d["void"]) if isinstance(d.get("void"), dict) else d.get("void"),
+                   groups=[dict(g) if isinstance(g, dict) else g for g in (d.get("groups") or [])],
                    no_doors=no_doors, grow=d.get("grow"), order_variants=d.get("order_variants", 1))
 
     @classmethod
@@ -304,6 +306,8 @@ class Brief:
             d["paths"] = [dict(p) if isinstance(p, dict) else p for p in self.paths]
         if self.void is not None:
             d["void"] = dict(self.void) if isinstance(self.void, dict) else self.void
+        if self.groups:
+            d["groups"] = [dict(g) if isinstance(g, dict) else g for g in self.groups]
         if self.expanded:
             d["expanded"] = True
         if self.no_doors:

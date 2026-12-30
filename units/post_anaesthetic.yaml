@@ -1,0 +1,12 @@
+# Where patients wake up: an open hall of bays under the eyes of the staff base, and two closed rooms.
+# HBN 26: 13.5 m2 a bay, 26 m2 a room, two places for each theatre. Here 6 bays and 2 rooms, for four theatres.
+name: post_anaesthetic
+source: "NHS England HBN 26 Volume 1 (2004), schedules version 3.0 (2007)"
+spaces:
+  - {name: recovery_hall, area: 81, min_width: 6}
+  - {name: staff_base, area: 15}
+  - {name: recovery_room, area: 26, count: 2, min_width: 3.6}
+  - {name: clean_utility, area: 14}
+  - {name: dirty_utility, area: 12}
+contacts:
+  - [staff_base, recovery_hall, {door: true}]

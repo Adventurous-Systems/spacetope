@@ -20,6 +20,7 @@ const useVolumeStore = create((set, get) => ({
   pins: [],
   scales: {},
   selected: null,
+  storey: null,           // departments: one storey shown alone, or null for all
   show: { bodies: true, cells: true, springs: true },
   busy: false,
   queued: null,
@@ -32,7 +33,7 @@ const useVolumeStore = create((set, get) => ({
   },
   loadFixture: async (name) => {
     const brief = await (await fetch(`/api/volume/fixtures/${name}`)).json();
-    set({ brief, result: null, pins: [], scales: {}, selected: null, sketch: null, error: null });
+    set({ brief, result: null, pins: [], scales: {}, selected: null, storey: null, sketch: null, error: null });
     get().solve({ fresh: true });
   },
   solve: async ({ fresh = false, positions = null, relax = true } = {}) => {
@@ -53,6 +54,7 @@ const useVolumeStore = create((set, get) => ({
   setKind: (kind) => { set({ kind }); get().solve({ relax: false }); },
   setSeed: (seed) => { set({ seed, pins: [] }); get().solve({ fresh: true }); },
   select: (selected) => set({ selected }),
+  setStorey: (storey) => set({ storey }),
   toggle: (what) => set({ show: { ...get().show, [what]: !get().show[what] } }),
   /** Inflate or deflate one body; the rest answer from where they are. */
   inflate: (name, factor) => { set({ scales: { ...get().scales, [name]: factor } }); get().solve(); },

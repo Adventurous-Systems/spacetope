@@ -11,3 +11,6 @@
 .volume__slider input { width: 100%; }
 .volume__names { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
 .volume__names button { font-size: 11px; padding: 2px 6px; }
+.volume__group { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 5px 8px; }
+.volume__group small { display: block; margin-left: 18px; opacity: 0.75; font-size: 11px; }
+.volume__swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; }

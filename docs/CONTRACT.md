@@ -56,6 +56,9 @@ bound, so it can miss a layout that is just under the limit, and an `infeasible`
 The command `spacetope field` was removed on 2026-12-30. It wrote none of the files above and no known reader used it, so
 the number stays. `site.boundary` and `site.setback`, which only that command read, are still accepted.
 
+`groups` in a brief (2026-12-30) is an additive section: a brief without it reads as before. `spacetope volume` reads it; `generate` refuses such a brief as
+invalid. A brief made only of groups needs no `spaces`.
+
 ## Errors
 
 A run that gives no result an architect can use has an `error` object and an exit code of its own:

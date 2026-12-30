@@ -5,8 +5,7 @@
  "description": "The architect's input, as YAML or JSON, and the expanded brief saved beside each option. Lengths in metres.",
  "type": "object",
  "required": [
-  "name",
-  "spaces"
+  "name"
  ],
  "properties": {
   "name": {
@@ -386,6 +385,13 @@
    "minimum": 1,
    "maximum": 4,
    "description": "how many ways of growing the beam tries, its own first"
+  },
+  "groups": {
+   "type": "array",
+   "description": "departments: rooms that belong together, each one connected solid (docs/M49.md). Read by the volume command",
+   "items": {
+    "$ref": "#/$defs/group"
+   }
   }
  },
  "$defs": {
@@ -660,6 +666,197 @@
      "description": "people may pass through it to another space, with access: graph; when absent, corridors and stairs only"
     }
    }
+  },
+  "group": {
+   "type": "object",
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string",
+     "pattern": "^[^/]+$"
+    },
+    "unit": {
+     "type": "string",
+     "description": "a unit type in units/, such as recovery_unit"
+    },
+    "spaces": {
+     "type": "array",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "a space of the brief"
+       },
+       {
+        "type": "object",
+        "required": [
+         "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "area": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "l": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "h": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "count": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "per": {
+          "type": "string"
+         },
+         "via": {
+          "type": "string",
+          "description": "the room it is entered from"
+         },
+         "min_width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "affinities": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          }
+         },
+         "tags": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        },
+        "anyOf": [
+         {
+          "required": [
+           "area"
+          ]
+         },
+         {
+          "required": [
+           "w",
+           "l"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "tags": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     ]
+    },
+    "groups": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/group"
+     }
+    },
+    "contacts": {
+     "type": "array",
+     "items": {
+      "type": "array"
+     }
+    },
+    "circulation": {
+     "enum": [
+      "own",
+      "shared"
+     ]
+    },
+    "corridor": {
+     "type": "number",
+     "minimum": 1.2
+    },
+    "front": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "hub": {
+     "type": "string"
+    },
+    "hub_distance": {
+     "type": "number",
+     "minimum": 1
+    },
+    "level": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "affinities": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "entrances": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "repeat": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "count": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "source": {
+     "type": "string"
+    }
+   }
   }
- }
+ },
+ "anyOf": [
+  {
+   "required": [
+    "spaces"
+   ]
+  },
+  {
+   "required": [
+    "groups"
+   ]
+  }
+ ]
 }

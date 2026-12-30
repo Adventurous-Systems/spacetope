@@ -267,7 +267,8 @@ class Table:
     def walk(self, brief: Brief) -> nx.Graph:
         g = self._walks.get(id(brief))
         if g is None:
-            g = self._walks[id(brief)] = (self._door_graph(brief) if brief.circulation
+            g = self._walks[id(brief)] = (self._group_graph(brief) if brief.groups
+                                          else self._door_graph(brief) if brief.circulation
                                           else self._path_graph(brief) if getattr(brief, "paths", None)
                                           else self._access_graph(brief))
         return g
@@ -286,6 +287,13 @@ class Table:
             sa, sb = brief.space(a), brief.space(b)
             if sa.is_vertical and sa.program == sb.program:
                 g.add_edge(a, b)
+        return g
+
+    def _group_graph(self, brief: Brief) -> nx.Graph:
+        from .groups import doors
+        g = nx.Graph()
+        g.add_nodes_from(self.names)
+        g.add_edges_from((d["a"], d["b"]) for d in doors(brief, self) if d["fits"])
         return g
 
     def _path_graph(self, brief: Brief) -> nx.Graph:
