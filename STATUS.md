@@ -80,6 +80,9 @@ turned or mirrored to the envelope-fitting symmetry that best meets its facade w
 plans the pass only chooses the side of the corridor; moving rooms across it is not built. Mirror images count
 as duplicates, so a brief can return fewer distinct options.
 
+2026-12-31, M49 F, first step: walls and corridors are dragged in `volume` (`spacetope/edit.py`, `/api/volume/edit`): move a wall, shift, jog, bend, lengthen or widen a corridor; the other
+rooms take their areas back while the pointer moves. 80 of 80 edited plans right in the kernel. The check `corners` got stricter; `plot` seed 4 fails by it.
+
 2026-12-31, M49 E, sites of any outline: `walls: follow` takes L shapes, pentagons and irregular plots; sharp corners are cut off. 50 of 50 on five briefs, 25 of 25 in the
 kernel.
 

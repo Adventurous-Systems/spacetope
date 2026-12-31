@@ -382,6 +382,11 @@ inner ones turn gradually between them and bend only where the site does. Areas 
 fixtures/sets/plot.yaml --svg plot.svg --build`, or the buttons **square walls** and **walls follow the site** on the canvas. A corner under 60 degrees is cut off and
 stays unbuilt. A site with a courtyard or more than 16 corners is built square, and the result says why.
 
+### Editing a plan by hand
+
+In `volume`, **edit walls and corridors** shows one storey from above. Drag a wall; drag the red line of a corridor to shift, jog or bend it; drag its end to make it longer or shorter; type its
+width. The other rooms make up for it at once, or stay where they are when **other rooms adjust** is off. The checks follow, and every drag can be undone. `docs/M49.md` part F.
+
 ### From rooms to volume
 
 An option made in `rooms` can go on in `volume`. It opens exactly as it was built. **Arrange again** then lays the same spaces out anew, beginning from

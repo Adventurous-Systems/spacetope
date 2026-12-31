@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Line, OrbitControls, TransformControls } from '@react-three/drei';
 import useVolumeStore from '../../stores/volumeStore';
+import EditLayer from './EditLayer';
 import ComplexScene from '../Viewer3D/ComplexScene';
 import './VolumeCanvas.css';
 
@@ -60,6 +61,7 @@ function Scene() {
   const tint = tints(result);
   const rank = result.kind === 'sets' ? ordered(result).map((q) => q.name) : [];
   const storey = useVolumeStore((s) => s.storey);
+  const editing = useVolumeStore((s) => s.editing);
   const shown = result.cells.filter((c) => storey === null || (c.levels[0] <= storey && c.levels[1] >= storey));
   const at = Object.fromEntries(result.bodies.map((b) => [b.name, up(b.x, b.y, b.z)]));
   return (
@@ -83,6 +85,7 @@ function Scene() {
       {show.bodies && result.bodies.map((b) => (
         <Body key={b.name} body={b} selected={b.name === selected} pinned={pins.includes(b.name)} onPick={select} onDrop={moveBody} />
       ))}
+      {editing && <EditLayer />}
     </group>
   );
 }
@@ -93,12 +96,21 @@ const oblique = (brief) => (brief?.void?.blocks || []).some(({ boundary: b }) =>
   return Math.abs(p[0] - q[0]) > 1e-6 && Math.abs(p[1] - q[1]) > 1e-6;
 }));
 
+/** The clear width of the corridor leg that was picked last. */
+function LegWidth() {
+  const { leg, result, editOnce } = useVolumeStore.getState();
+  const width = result.ways.find((w) => w.space === leg.space)?.legs[leg.leg]?.[2];
+  const send = (e) => { const v = parseFloat(e.target.value); if (v > 0 && Math.abs(v - width) > 0.005) editOnce({ kind: 'way', space: leg.space, leg: leg.leg, width: v }); };
+  if (!width) return null;
+  return <label>width <input type="number" step={0.1} min={0.9} max={8} defaultValue={width.toFixed(2)} style={{ width: 58 }} onBlur={send} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} data-testid="leg-width" /> m</label>;
+}
+
 export default function VolumeCanvas() {
   const s = useVolumeStore();
   const grouped = s.result?.kind === 'wings' || s.result?.kind === 'sets';
   const fixed = !!s.origin || s.brief?.groups?.length > 0 || s.brief?.sets?.length > 0;      // the brief itself says how it is laid out
   useEffect(() => { s.loadFixtures(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { window.__volume = { bodies: s.result?.bodies?.length || 0, cells: s.result?.cells?.length || 0, groups: s.result?.groups?.length || 0, sets: s.result?.sets?.length || 0 }; }, [s.result]);
+  useEffect(() => { window.__volume = { bodies: s.result?.bodies?.length || 0, cells: s.result?.cells?.length || 0, groups: s.result?.groups?.length || 0, sets: s.result?.sets?.length || 0 }; window.__volumePlan = () => s.result; }, [s.result]);
   // look at the middle of the void; nothing in the scene is moved, so a body's handle sits on the body
   const target = useMemo(() => {
     const g = grouped ? s.result.cells.flatMap((c) => c.ring) : s.result?.ground;     // a building of sets or departments leaves much of its void empty
@@ -111,6 +123,14 @@ export default function VolumeCanvas() {
     const xs = s.result.cells.flatMap((c) => c.ring.map((q) => q[0])); const ys = s.result.cells.flatMap((c) => c.ring.map((q) => q[1]));
     return Math.max(1, Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 48);
   }, [grouped, s.result?.ground]); // eslint-disable-line react-hooks/exhaustive-deps
+  const editable = s.result?.kind === 'sets' && !!s.result.layout;
+  const eye = s.editing       // from straight above, the whole void in view; a hair to the south, so that north is up
+    ? (() => {
+      const xs = s.result.ground.map((q) => q[0]); const ys = s.result.ground.map((q) => q[1]);
+      const x = (Math.min(...xs) + Math.max(...xs)) / 2; const y = (Math.min(...ys) + Math.max(...ys)) / 2; const top = (s.storey + 1) * s.result.level_height;
+      return { at: [x, top, -y], from: [x, top + 1.6 * Math.max(Math.max(...xs) - Math.min(...xs), 1.25 * (Math.max(...ys) - Math.min(...ys))), -y + 0.02] };
+    })()
+    : { at: target, from: [target[0] + 50 * back, target[1] + 42 * back, target[2] + 55 * back] };
   return (
     <div className="volume volume--dark" data-testid="volume-canvas">
       <div className="volume__bar">
@@ -128,8 +148,9 @@ export default function VolumeCanvas() {
         ))}
         {s.origin && <button className="primary" disabled={s.busy} onClick={() => s.solve({ fresh: true })} data-testid="arrange-again">{s.busy ? 'arranging…' : 'arrange again'}</button>}
         {s.origin && !s.result?.opened && <button disabled={s.busy} onClick={s.backToOption} data-testid="back-to-option">back to option #{s.origin.index}</button>}
+        {editable && <button className={s.editing ? 'primary' : ''} disabled={s.busy} onClick={() => s.setEditing(!s.editing)} data-testid="edit-walls">{s.editing ? 'done editing' : 'edit walls and corridors'}</button>}
         {grouped && [null, ...s.result.storeys.map((q) => q.level)].map((k) => (
-          <button key={`${k}`} className={s.storey === k ? 'primary' : ''} onClick={() => s.setStorey(k)} data-testid={`storey-${k ?? 'all'}`}>{k === null ? 'all storeys' : `storey ${k}`}</button>
+          <button key={`${k}`} className={s.storey === k ? 'primary' : ''} disabled={s.editing && k === null} onClick={() => s.setStorey(k)} data-testid={`storey-${k ?? 'all'}`}>{k === null ? 'all storeys' : `storey ${k}`}</button>
         ))}
         {!grouped && ['bodies', 'cells', 'springs'].map((w) => (
           <button key={w} className={s.show[w] ? 'primary' : ''} onClick={() => s.toggle(w)} data-testid={`show-${w}`}>{w}</button>
@@ -138,14 +159,27 @@ export default function VolumeCanvas() {
         {s.sketch && <button onClick={s.closeSketch} data-testid="sketch-close">back to storeys</button>}
         <span className="volume__ms" data-testid="volume-ms">{s.busy ? '…' : s.result ? `${s.result.ms.relax + s.result.ms.tessellate + s.result.ms.measure} ms` : ''}</span>
       </div>
+      {s.editing && (
+        <div className="volume__bar" data-testid="edit-bar">
+          <label>corridor</label>
+          {[['shift', 'shift', 'the whole leg goes sideways'], ['jog', 'jog', 'a third of the leg goes sideways, at right angles'], ['bend', 'bend', 'the corridor gets a corner where you hold it']].map(([k, label, why]) => (
+            <button key={k} title={why} className={s.style === k ? 'primary' : ''} onClick={() => s.setTool({ style: k })} data-testid={`style-${k}`}>{label}</button>
+          ))}
+          <label title="a dragged wall takes everything that stands in one line with it along"><input type="checkbox" checked={s.whole} onChange={(e) => s.setTool({ whole: e.target.checked })} data-testid="edit-whole" /> whole wall line</label>
+          <label title="after a drag the other walls move until the rooms have their areas again"><input type="checkbox" checked={s.adjust} onChange={(e) => s.setTool({ adjust: e.target.checked })} data-testid="edit-adjust" /> other rooms adjust</label>
+          {s.leg && <LegWidth key={`${s.leg.space}-${s.leg.leg}-${s.past.length}`} />}
+          <button disabled={!s.past.length} onClick={s.undo} data-testid="edit-undo">undo{s.past.length ? ` (${s.past.length})` : ''}</button>
+          <span className="volume__told" data-testid="edit-told">{s.told?.stopped ? `stopped: ${s.told.stopped}` : 'drag a wall, a corridor\u2019s red line, or a red point'}</span>
+        </div>
+      )}
       {s.error && <div className="volume__error" data-testid="volume-error">{s.error}</div>}
       {s.result ? (
         <div className="volume__model">
-          <Canvas key={s.brief?.name} camera={{ position: [target[0] + 50 * back, target[1] + 42 * back, target[2] + 55 * back], fov: 32 }} onPointerMissed={() => s.select(null)}>
+          <Canvas key={`${s.brief?.name}${s.editing ? `-edit-${s.storey}` : ''}`} camera={{ position: eye.from, fov: 32 }} onPointerMissed={() => s.select(null)}>
             <ambientLight intensity={0.7} />
             <directionalLight position={[6, 10, 5]} intensity={1.2} />
             {s.sketch ? <Suspense fallback={null}><ComplexScene glbUrl={s.sketch.glb_url} opacity={0.9} /></Suspense> : <Scene />}
-            <OrbitControls makeDefault target={target} />
+            <OrbitControls makeDefault target={eye.at} enableRotate={!s.editing} />
           </Canvas>
         </div>
       ) : <div className="volume__empty">Choose a void brief. Click a body to select it, drag its arrows to move it, and inflate it on the right.</div>}

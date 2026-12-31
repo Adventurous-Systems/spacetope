@@ -14,3 +14,7 @@
 .volume__group { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 5px 8px; }
 .volume__group small { display: block; margin-left: 18px; opacity: 0.75; font-size: 11px; }
 .volume__swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; }
+.volume__told { color: var(--muted); font-size: 12px; }
+.volume__name { pointer-events: none; text-align: center; font: 11px/1.2 system-ui, sans-serif; color: #2a1c12; white-space: nowrap; user-select: none; }
+.volume__name small { display: block; font-size: 10px; opacity: 0.8; }
+.volume__name--off small { color: #b00020; font-weight: 600; opacity: 1; }

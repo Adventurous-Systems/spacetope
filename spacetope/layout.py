@@ -157,6 +157,11 @@ def _conform_once(layout: Layout, tol: float, stacked: bool = False) -> tuple[La
     return out, changed
 
 
+def slanted(layout: Layout) -> bool:
+    """Has any space a wall that runs neither along x nor along y?"""
+    return any(bool((np.minimum(*np.abs(np.diff(np.asarray(r.coords), axis=0)).T) > 0).any()) for p in layout.values() for r in (p.poly.exterior, *p.poly.interiors))
+
+
 # ----------------------------------------------------------------------------- the edge table
 
 def _line(a: tuple[int, int], b: tuple[int, int]) -> tuple:

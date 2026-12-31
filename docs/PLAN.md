@@ -1074,6 +1074,7 @@ Small exact units are shared out among rooms and circulation; rooms belong to se
 | 2026-12-31 | **An option of `rooms` is the beginning of the search in `volume`, not only its brief.** Opening moves nothing; moving a unit from its room has a price | From the option 22 of 22 briefs pass, among them some that fail when `volume` starts from nothing. Without the price identical rooms trade places for no gain |
 | 2026-12-31 | **Non-orthogonal walls come from stretching the plan over the site**, not from diagonal units first | The search and the linear programmes stay as they are, every wall stays straight and every contact holds. Diagonal units would give 45 degrees only, and the sliding of walls would have to be written anew |
 | 2026-12-31 | **Sites with more than four sides are cut into blocks with four sides**, each stretched on its own | Everything built for four sides stays; walls bend only between blocks. Cutting a square grid along the edge was the other way: simpler, but rooms at the edge get slanted ends and corners of 30 to 60 degrees |
+| 2026-12-31 | **Edits by hand work on outlines, not on units** (M49 F): a drag hands floor over, the storey is cut exact again, then the other walls settle | The units are gone once walls slide, and a bent corridor has no units. Outlines take any direction. A plan that breaks a check is shown with it, because the way to a better plan may lead through a worse one |
 
 ## 6. Open questions (answer as they become blocking)
 
