@@ -51,6 +51,18 @@ function Body({ body, selected, pinned, onPick, onDrop }) {
   );
 }
 
+/** One option as a small plan of its ground floor. */
+function Thumb({ option }) {
+  const xs = option.ground.map((q) => q[0]); const ys = option.ground.map((q) => q[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const d = (c) => [c.ring, ...(c.holes || [])].map((r) => `M${r.map((q) => `${q[0]} ${y0 + y1 - q[1]}`).join('L')}Z`).join('');
+  return (
+    <svg viewBox={`${x0 - 0.3} ${y0 - 0.3} ${x1 - x0 + 0.6} ${y1 - y0 + 0.6}`} width="112" height="76">
+      {option.cells.filter((c) => c.levels[0] === 0).map((c) => <path key={c.name} d={d(c)} fillRule="evenodd" fill={c.program === 'room' ? '#efe8dc' : FILL[c.program]} stroke="#3a2a20" strokeWidth="0.14" />)}
+    </svg>
+  );
+}
+
 function Scene() {
   const result = useVolumeStore((s) => s.result);
   const show = useVolumeStore((s) => s.show);
@@ -146,6 +158,15 @@ export default function VolumeCanvas() {
         {s.result?.kind === 'sets' && oblique(s.brief) && ['square', 'follow'].map((w) => (
           <button key={w} className={(s.brief.walls || 'square') === w ? 'primary' : ''} disabled={s.busy} onClick={() => s.setWalls(w)} data-testid={`walls-${w}`}>{w === 'square' ? 'square walls' : 'walls follow the site'}</button>
         ))}
+        {s.brief && !s.origin && !s.brief.groups?.length && (
+          <label title="the form the circulation of every storey should have">circulation{' '}
+            <select value={s.brief.circulation?.form || ''} disabled={s.busy || s.finding} onChange={(e) => s.setForm(e.target.value || null)} data-testid="form">
+              <option value="">any form</option>
+              {['straight', 'L', 'U', 'T', 'cross', 'tree', 'ring'].map((f) => <option key={f} value={f}>{f}</option>)}
+            </select>
+          </label>
+        )}
+        {s.brief && !s.origin && !s.brief.groups?.length && <button disabled={s.busy || s.finding} onClick={s.findOptions} data-testid="find-options">{s.finding ? 'looking for options…' : 'find options'}</button>}
         {s.origin && <button className="primary" disabled={s.busy} onClick={() => s.solve({ fresh: true })} data-testid="arrange-again">{s.busy ? 'arranging…' : 'arrange again'}</button>}
         {s.origin && !s.result?.opened && <button disabled={s.busy} onClick={s.backToOption} data-testid="back-to-option">back to option #{s.origin.index}</button>}
         {editable && <button className={s.editing ? 'primary' : ''} disabled={s.busy} onClick={() => s.setEditing(!s.editing)} data-testid="edit-walls">{s.editing ? 'done editing' : 'edit walls and corridors'}</button>}
@@ -170,6 +191,16 @@ export default function VolumeCanvas() {
           {s.leg && <LegWidth key={`${s.leg.space}-${s.leg.leg}-${s.past.length}`} />}
           <button disabled={!s.past.length} onClick={s.undo} data-testid="edit-undo">undo{s.past.length ? ` (${s.past.length})` : ''}</button>
           <span className="volume__told" data-testid="edit-told">{s.told?.stopped ? `stopped: ${s.told.stopped}` : 'drag a wall, a corridor\u2019s red line, or a red point'}</span>
+        </div>
+      )}
+      {s.options.length > 0 && !s.editing && (
+        <div className="volume__options" data-testid="options">
+          {s.options.map((o, i) => (
+            <button key={i} className={s.result?.option === i ? 'primary' : ''} onClick={() => s.showOption(i)} data-testid={`option-${i}`}>
+              <Thumb option={o} />
+              <span>{[...new Set(Object.values(o.forms))].join(' / ')} · {Math.round(100 * o.coherence.share)} %{o.ok ? '' : ' · fails a check'}</span>
+            </button>
+          ))}
         </div>
       )}
       {s.error && <div className="volume__error" data-testid="volume-error">{s.error}</div>}

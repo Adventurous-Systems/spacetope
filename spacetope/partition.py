@@ -46,7 +46,9 @@ WALL = 0.12
 THIN = 1.6
 PINCH = 5.0                 # a space that touches itself at a corner
 HALL = 0.55                 # per unit of circulation
+FAT = 1.2                   # four units of circulation in a square: a way is one unit wide, and a hall has to be worth it
 OVER = 0.10                 # per unit that hangs over
+FORM = 26.0                 # per bend, fork or loop by which circulation differs from the form that is asked
 REACH = 26.0
 MUST = 26.0
 SHOULD = 4.0
@@ -193,6 +195,8 @@ class Plan:
         self.sized: list[list[Term]] = [[] for _ in range(self.N)]          # terms that depend on how large a space is
         self.in_wholes: list[list[Whole]] = [[] for _ in range(self.N)]
         self.folds: dict[int, tuple] = self._folds() if lat.frame else {}
+        self.form: str | None = None        # the shape asked of the circulation of every storey, see `form_off`
+        self.form_owed = [0.0] * (1 + lat.n)
         self.home: list[int] | None = None          # who had each unit when the search began, if that is worth something
         self.bill = sum(self._off(a) for a in range(self.N))        # nobody has anything yet
 
@@ -273,7 +277,7 @@ class Plan:
         p, q, r, s = o[c], o[c + 1], o[c + X], o[c + X + 1]
         if p == q:
             if r == s:
-                return 0
+                return FAT / CORNER if p == r and 0 < p < self.first_shaft else 0
             return (p != r and r != 0) + (q != s and s != 0) + (p != 0 and (p == r or p == s))
         if p == r and q == s:
             return 0
@@ -401,6 +405,12 @@ class Plan:
         self.area[a] -= self.ua[c]
         self.area[b] += self.ua[c]
         bill += self._local(c) + self._off(a) + self._off(b)
+        if self.form:
+            for h in (a, b):
+                if 0 < h < self.first_shaft:
+                    now = FORM * self.form_off(h)
+                    bill += now - self.form_owed[h]
+                    self.form_owed[h] = now
         for key in moved:
             for t in self.of_pair.get(key, ()):
                 now = self._owed(t)
@@ -425,9 +435,53 @@ class Plan:
             w.owed = now
         self.bill = bill
 
+    def ask_form(self, form: str | None) -> None:
+        self.form = form
+        for h in range(1, self.first_shaft):
+            now = FORM * self.form_off(h) if form else 0.0
+            self.bill += now - self.form_owed[h]
+            self.form_owed[h] = now
+
+    def form_off(self, h: int, form: str | None = None) -> float:
+        """How many bends, forks and loops the circulation h is away from the form asked. A way is one unit wide, so units with their neighbours are its middle line."""
+        own, X = self.own, self.X
+        cs = self.cells[h]
+        if not cs:
+            return 0.0
+        links = bends = forks = squares = most = 0
+        for c in cs:
+            r, l, u, d = own[c + 1] == h, own[c - 1] == h, own[c + X] == h, own[c - X] == h
+            n = r + l + u + d
+            links += n
+            if n == 2:
+                bends += not (r and l or u and d)
+            elif n > 2:
+                forks += 1
+                most = max(most, n)
+            squares += r and u and own[c + X + 1] == h
+        loops = links // 2 - len(cs) + 1 - squares
+        f = form or self.form
+        if f == "ring":
+            if loops > 0:                           # a way round one or two empty units goes round nothing
+                air: dict[int, int] = {}
+                for c in cs:
+                    for d in self.D:
+                        if own[c + d] == AIR:
+                            air[c + d] = air.get(c + d, 0) + 1
+                loops -= sum(v == 4 for v in air.values()) + sum(v == 3 and air.get(c + d) == 3 for c, v in air.items() for d in (1, X))
+            return 0.3 * squares + (0.0 if loops > 0 else 2.0)
+        e = loops + 0.5 * squares
+        if f == "tree":
+            return e + max(0, 2 - forks)
+        if f == "T":
+            return e + abs(forks - 1) + 0.5 * bends + (most > 3)
+        if f == "cross":
+            return e + abs(forks - 1) + 0.5 * bends + (most != 4)
+        return e + forks + abs(bends - {"straight": 0, "L": 1, "U": 2}[f])
+
     def missing(self) -> bool:
         """Is anything unmet that the plan should not go without?"""
-        return any(w.owed for w in self.wholes) or any(t.owed and t.price >= MUST for t in self.terms)
+        return any(self.form_owed) or any(w.owed for w in self.wholes) or any(t.owed and t.price >= MUST for t in self.terms)
 
     def recount(self) -> float:
         """The bill from nothing, for the tests: `put` must never drift from it."""
@@ -440,6 +494,7 @@ class Plan:
             q.ask(Term(t.price, t.a, t.bs, t.how, t.share, t.dirs))
         for w in self.wholes:
             q.ask_whole(Whole(w.price, w.ids))
+        q.ask_form(self.form)
         moved = sum(h >= self.first_room and h != a for h, a in zip(self.home, self.own)) if self.home else 0
         return q.bill + HOME * moved
 
@@ -916,6 +971,61 @@ class Start:
     own: dict[tuple[int, int], str] | None = None       # a plan to begin from: (storey, unit of that storey) -> who has it
     spans: dict[str, tuple[int, int]] = field(default_factory=dict)     # the first and last storey of a shaft that does not stand on all
     hot: float = 8.0
+    form: str | None = None             # the shape asked of the circulation
+
+
+def _line(form: str, U: int, V: int, rng: random.Random) -> set[tuple[int, int]]:
+    """The units of a way of this form somewhere on a board of U by V units, as (u, v)."""
+    a, b = sorted(rng.sample(range(U), 2)) if U > 1 else (0, 0)
+    c, d = sorted(rng.sample(range(V), 2)) if V > 1 else (0, 0)
+    row = lambda v, x=a, y=b: {(u, v) for u in range(x, y + 1)}  # noqa: E731
+    col = lambda u, x=c, y=d: {(u, v) for v in range(x, y + 1)}  # noqa: E731
+    if form == "straight":
+        return row(c)
+    if form == "L":
+        return row(c) | col(b)
+    if form == "U":
+        return row(c) | col(a) | col(b)
+    if form == "ring":
+        return row(c) | row(d) | col(a) | col(b)
+    m = rng.randint(a, b)
+    if form == "T":
+        return row(c) | col(m)
+    if form == "cross":
+        return row(rng.randint(c, d)) | col(m)
+    e, f = rng.randint(0, c), rng.randint(c, V - 1)         # a tree: two ways off the first, to one side or to both
+    return row(c) | col(m) | (col(rng.randint(a, b), c, f) if rng.random() < 0.5 else col(rng.randint(a, b), e, c))
+
+
+def _begin_with(p: Plan, form: str, rng: random.Random) -> None:
+    """A rough way of the form asked, to begin with: of many thrown on the storey, one of those that come near most of its ground. The search moves, bends
+    and shortens it like any other, but it cannot turn one form into another a unit at a time, because all between them are worse."""
+    lat = p.lat
+    for k in range(lat.n):
+        free = {(i, j) for j in range(lat.ny) for i in range(lat.nx) if not p.locked[p.at(k, j, i)] and not p.own[p.at(k, j, i)]}
+        beside = [{(p.where(c + d)[2], p.where(c + d)[1]) for c in p.cells[s] if c // p.A == k + 1 for d in p.D} for s in range(p.first_shaft, p.first_room)]
+        tries = {}
+        for _ in range(400):
+            turned = rng.random() < 0.5
+            line = _line(form, *((lat.ny, lat.nx) if turned else (lat.nx, lat.ny)), rng)
+            flip = rng.random() < 0.5, rng.random() < 0.5
+            line = frozenset((lat.nx - 1 - i if flip[0] else i, lat.ny - 1 - j if flip[1] else j) for i, j in ({(v, u) for u, v in line} if turned else line))
+            if not line <= free or line in tries:
+                continue
+            h = 1 + k
+            for i, j in line:
+                p.own[p.at(k, j, i)] = h
+                p.cells[h].add(p.at(k, j, i))
+            right = p.form_off(h, form) == 0
+            for i, j in line:
+                p.own[p.at(k, j, i)] = AIR
+            p.cells[h].clear()
+            if right:
+                far = sum(min(abs(i - x) + abs(j - y) for x, y in line) for i, j in free) / len(free)
+                tries[line] = far + 0.06 * len(line) + 4.0 * sum(not (line & b) for b in beside)
+        if tries:
+            for i, j in sorted(rng.choice(sorted(tries, key=lambda q: (tries[q], sorted(q)))[:6])):
+                p.put(p.at(k, j, i), 1 + k)
 
 
 def _lay_down(start: Start) -> Plan:
@@ -963,11 +1073,14 @@ def search(brief: Brief, sets: list, start: Start, seed: int, steps: int) -> Pla
     for k in range(start.lat.n):
         if p.cells[1 + k] and not p.joined(1 + k):
             raise VolumeInvalid([Problem("path", f"the drawn paths are not joined to each other on storey {k}")])
+    if start.form and start.own is None and not line:
+        _begin_with(p, start.form, rng)
     _grow(p, rooms, at)
     _carve(p, rooms, hearts)
     _grow(p, rooms, at)
     p.free = [c for c in p.free if not p.locked[c]]
     terms_of(brief, sets, p)
+    p.ask_form(start.form)
     anneal(p, rng, steps, hot=start.hot)
     for i in range(REPAIRS):            # warm, not hot: most of the plan stays while what is missing is looked for
         if not p.missing():

@@ -382,6 +382,12 @@ inner ones turn gradually between them and bend only where the site does. Areas 
 fixtures/sets/plot.yaml --svg plot.svg --build`, or the buttons **square walls** and **walls follow the site** on the canvas. A corner under 60 degrees is cut off and
 stays unbuilt. A site with a courtyard or more than 16 corners is built square, and the result says why.
 
+### Several buildings from one brief
+
+`spacetope volume fixtures/sets/overlap.yaml --options 6 --svg plans.svg --build` looks for buildings whose circulation is straight, an L, a T, a U, a tree or a ring, and gives the most
+coherent of each. Only plans that keep every contact and pass every check are offered. `--form tree`, or `circulation: {form: tree}` in the brief, asks for one form. On the canvas:
+**find options**, and the list **circulation**. A path the brief draws is let go. `docs/M50.md`.
+
 ### Editing a plan by hand
 
 In `volume`, **edit walls and corridors** shows one storey from above. Drag a wall; drag the red line of a corridor to shift, jog or bend it; drag its end to make it longer or shorter; type its

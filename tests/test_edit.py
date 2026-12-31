@@ -1,5 +1,7 @@
 """M49 F: walls and corridors dragged by hand."""
+import json
 import math
+from pathlib import Path
 
 import pytest
 import shapely
@@ -14,8 +16,10 @@ COUNT = {}
 
 
 def built(name: str) -> gather.Building:
+    """A plan to drag at. It is kept as a file: what an edit does must not depend on what the search draws today."""
     if name not in COUNT:
-        COUNT[name] = gather.build(Brief.from_path(f"fixtures/sets/{name}.yaml"), 0, workers=4)
+        d = json.loads(Path(f"tests/golden/edit/{name}.json").read_text())
+        COUNT[name] = edit.building(Brief.from_dict(d["brief"]), {n: gather.Prism.from_dict(q) for n, q in d["layout"].items()})
     return COUNT[name]
 
 

@@ -310,6 +310,25 @@ def volume_solve(req: VolumeSolveRequest) -> dict:
         raise HTTPException(422, {"message": "invalid brief", "problems": [p.to_dict() for p in e.problems]})
 
 
+class VolumeOptionsRequest(BaseModel):
+    brief: dict[str, Any]
+    seed: int = 0
+    k: int = Field(6, ge=1, le=12)
+
+
+@app.post("/api/volume/options")
+def volume_options(req: VolumeOptionsRequest) -> dict:
+    """Several buildings for one brief, the most coherent of every form of circulation first (M50). Seconds, not milliseconds. No kernel."""
+    import os
+
+    from spacetope import gather, storeys
+    try:
+        found = gather.options(_volume_brief(req.brief), req.seed, req.k, workers=max(1, (os.cpu_count() or 2) - 2))
+    except storeys.VolumeInvalid as e:
+        raise HTTPException(422, {"message": "invalid brief", "problems": [p.to_dict() for p in e.problems]})
+    return {"options": [{**gather.describe(b), "option": i} for i, b in enumerate(found)]}
+
+
 class EditRequest(BaseModel):
     brief: dict[str, Any]           # `built` of the plan that is edited
     layout: dict[str, Any]          # and its `layout`

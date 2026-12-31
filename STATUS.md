@@ -80,6 +80,9 @@ turned or mirrored to the envelope-fitting symmetry that best meets its facade w
 plans the pass only chooses the side of the corridor; moving rooms across it is not built. Mirror images count
 as duplicates, so a brief can return fewer distinct options.
 
+2026-12-31, M50 A and B: several coherent buildings from one adjacency brief in `volume` (`gather.options`, `shape.py`, `circulation: {form: ...}`), measured on briefs with a known
+answer (`planted.plant_c`). `rooms` is next: `beam` misses corridors where circulation has several pieces, `cpsat` does not. Plan: `docs/M50.md`.
+
 2026-12-31, M49 F, first step: walls and corridors are dragged in `volume` (`spacetope/edit.py`, `/api/volume/edit`): move a wall, shift, jog, bend, lengthen or widen a corridor; the other
 rooms take their areas back while the pointer moves. 80 of 80 edited plans right in the kernel. The check `corners` got stricter; `plot` seed 4 fails by it.
 
