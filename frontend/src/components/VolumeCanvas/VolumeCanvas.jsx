@@ -87,6 +87,12 @@ function Scene() {
   );
 }
 
+/** Has the void a side that runs neither along x nor along y? Only then is there a direction for the walls to follow. */
+const oblique = (brief) => (brief?.void?.blocks || []).some(({ boundary: b }) => b.some((p, i) => {
+  const q = b[(i + 1) % b.length];
+  return Math.abs(p[0] - q[0]) > 1e-6 && Math.abs(p[1] - q[1]) > 1e-6;
+}));
+
 export default function VolumeCanvas() {
   const s = useVolumeStore();
   const grouped = s.result?.kind === 'wings' || s.result?.kind === 'sets';
@@ -117,6 +123,9 @@ export default function VolumeCanvas() {
           <button key={k} className={k === s.kind ? 'primary' : ''} disabled={!s.brief} onClick={() => s.setKind(k)} data-testid={`vkind-${k}`}>{k}</button>
         ))}
         <label>seed <input type="number" value={s.seed} min={0} style={{ width: 48 }} onChange={(e) => s.setSeed(parseInt(e.target.value, 10) || 0)} /></label>
+        {s.result?.kind === 'sets' && oblique(s.brief) && ['square', 'follow'].map((w) => (
+          <button key={w} className={(s.brief.walls || 'square') === w ? 'primary' : ''} disabled={s.busy} onClick={() => s.setWalls(w)} data-testid={`walls-${w}`}>{w === 'square' ? 'square walls' : 'walls follow the site'}</button>
+        ))}
         {s.origin && <button className="primary" disabled={s.busy} onClick={() => s.solve({ fresh: true })} data-testid="arrange-again">{s.busy ? 'arranging…' : 'arrange again'}</button>}
         {s.origin && !s.result?.opened && <button disabled={s.busy} onClick={s.backToOption} data-testid="back-to-option">back to option #{s.origin.index}</button>}
         {grouped && [null, ...s.result.storeys.map((q) => q.level)].map((k) => (

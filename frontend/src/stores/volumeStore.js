@@ -64,6 +64,8 @@ const useVolumeStore = create((set, get) => ({
   },
   setKind: (kind) => { set({ kind, selected: null, storey: null }); get().solve(kind === 'sets' ? { fresh: true } : { relax: false }); },
   setSeed: (seed) => { set({ seed, pins: [] }); if (!get().origin) get().solve({ fresh: true }); },      // from an option, only when asked
+  /** square, or follow: the walls take the directions of the site. */
+  setWalls: (walls) => { set({ brief: { ...get().brief, walls }, selected: null }); get().solve({ fresh: true }); },
   select: (selected) => set({ selected }),
   setStorey: (storey) => set({ storey }),
   toggle: (what) => set({ show: { ...get().show, [what]: !get().show[what] } }),

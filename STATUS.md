@@ -80,6 +80,9 @@ turned or mirrored to the envelope-fitting symmetry that best meets its facade w
 plans the pass only chooses the side of the corridor; moving rooms across it is not built. Mirror images count
 as duplicates, so a brief can return fewer distinct options.
 
+2026-12-31, M49 E, first step: `walls: follow` (`spacetope/frame.py`), walls that take the directions of a site with four sides. 20 of 20 on two new briefs. Stairs
+shrink to the size asked in every plan.
+
 2026-12-31, M49 D: an option of `rooms` opens in `volume` as it was built and can be arranged again from there (`spacetope/carry.py`): 22 of 22 briefs pass,
 most rooms stay where they were.
 

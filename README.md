@@ -375,6 +375,12 @@ fixtures/sets/ring.yaml --svg ring.svg --build` shares the void out among the sp
 topologic for the maximal cells of every set. `--kind sets` reads any void brief this way. In the browser: **volume**, then a brief under `sets/`, or the
 button `sets`. How it works and what it cannot do: `docs/M49.md` part J.
 
+### Walls that follow the site
+
+`walls: follow` in a brief of sets lets the walls take the directions of a site with four sides, however skewed: the outer walls run along its edges and
+the inner ones turn gradually between them. Areas stay as asked, and a stair still holds its rectangle. Try `spacetope volume fixtures/sets/splayed.yaml --svg splayed.svg
+--build`, or the buttons **square walls** and **walls follow the site** on the canvas. A site with a corner under 60 degrees, or without four sides, is built square.
+
 ### From rooms to volume
 
 An option made in `rooms` can go on in `volume`. It opens exactly as it was built. **Arrange again** then lays the same spaces out anew, beginning from

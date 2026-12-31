@@ -57,6 +57,7 @@ class Lattice:
     ys: list[int]
     n: int
     ground: list[list[bool]]        # per storey, per unit (row by row): is it inside the void
+    area: list[float] | None = None     # m2 per unit where that is not what the lines say: a plan stretched over its site (`frame`)
 
     @property
     def nx(self) -> int:
@@ -159,6 +160,9 @@ class Plan:
                         self.locked[c] = False
                         self.ua[c] = (lat.xs[i + 1] - lat.xs[i]) * (lat.ys[j + 1] - lat.ys[j]) / 1e6
                         self.free.append(c)
+        if lat.area:                            # the units are not as large as they are drawn
+            for c in self.free:
+                self.ua[c] = lat.area[self.where(c)[1] * lat.nx + self.where(c)[2]]
         self.mean = sum(self.ua[c] for c in self.free) / max(1, len(self.free))
         self.cells: list[set[int]] = [set() for _ in range(self.N)]
         self.area = [0.0] * self.N
