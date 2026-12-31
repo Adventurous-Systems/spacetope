@@ -1,0 +1,24 @@
+# A site with an inner corner and no right angle: two arms that meet at an elbow. One storey, one whole set, one loose one.
+name: elbow
+level_height: 3.2
+walls: follow
+void:
+  blocks:
+    - {boundary: [[0, 0], [32, 3.5], [29.5, 15], [14.5, 13.5], [11, 30], [-2.5, 27]], levels: [0, 0]}
+spaces:
+  - {name: foyer, area: 60, affinities: [{exterior: true, strength: should}]}
+  - {name: s1, area: 40}
+  - {name: s2, area: 36}
+  - {name: s3, area: 44}
+  - {name: s4, area: 30}
+  - {name: q1, area: 48}
+  - {name: q2, area: 34}
+  - {name: q3, area: 26}
+  - {name: q4, area: 38}
+  - {name: q5, area: 20}
+  - {name: q6, area: 24}
+contacts:
+  - [foyer, s1]
+sets:
+  - {name: S, spaces: [s1, s2, s3, s4], cohesion: whole}
+  - {name: Q, spaces: [q1, q2, q3]}

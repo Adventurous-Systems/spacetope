@@ -1,0 +1,29 @@
+# An irregular plot with seven corners, one of them an inner one. Three storeys, the top one smaller.
+name: plot
+level_height: 3.3
+walls: follow
+void:
+  blocks:
+    - {boundary: [[0, 0], [20.5, -3], [36, 2.5], [29.5, 18.5], [17, 23.5], [12.5, 15.5], [1.5, 17]], levels: [0, 1]}
+    - {boundary: [[0, 0], [20.5, -3], [22, 16.5], [12.5, 15.5], [1.5, 17]], levels: [2, 2]}
+spaces:
+  - {name: hall, area: 110, affinities: [{ground: true, strength: must}]}
+  - {name: cafe, area: 60, affinities: [{ground: true, strength: must}, {exterior: true, strength: should}]}
+  - {name: m1, area: 45}
+  - {name: m2, area: 38}
+  - {name: m3, area: 52}
+  - {name: m4, area: 30}
+  - {name: n1, area: 48}
+  - {name: n2, area: 36}
+  - {name: n3, area: 28}
+  - {name: n4, area: 40}
+  - {name: n5, area: 32}
+  - {name: n6, area: 55}
+  - {name: n7, area: 26}
+  - {name: roof, area: 60, affinities: [{top: true, strength: must}]}
+  - {name: loft, area: 44, affinities: [{top: true, strength: must}]}
+contacts:
+  - [hall, cafe]
+sets:
+  - {name: M, spaces: [m1, m2, m3, m4], cohesion: whole}
+  - {name: N, spaces: [n1, n2, n3, n4]}

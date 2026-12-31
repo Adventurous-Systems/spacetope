@@ -1,0 +1,25 @@
+# A plot with five sides, one of them a splay to a street corner. Two storeys. Two sets share a space.
+name: pentagon
+level_height: 3.3
+walls: follow
+void:
+  blocks:
+    - {boundary: [[0, 0], [23, -1.5], [25, 9.5], [16.5, 18.5], [0.5, 16.5]], levels: [0, 1]}
+spaces:
+  - {name: shop, area: 80, affinities: [{ground: true, strength: must}]}
+  - {name: store, area: 30, affinities: [{ground: true, strength: must}]}
+  - {name: a1, area: 36}
+  - {name: a2, area: 28}
+  - {name: ab, area: 50}
+  - {name: b1, area: 32}
+  - {name: b2, area: 40}
+  - {name: c1, area: 45, affinities: [{exterior: true, strength: should}]}
+  - {name: c2, area: 38, affinities: [{exterior: true, strength: should}]}
+  - {name: c3, area: 26}
+  - {name: c4, area: 30}
+  - {name: c5, area: 24}
+contacts:
+  - [shop, store]
+sets:
+  - {name: A, spaces: [a1, a2, ab], cohesion: whole}
+  - {name: B, spaces: [b1, b2, ab], cohesion: whole}

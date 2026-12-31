@@ -27,6 +27,15 @@ test('any void brief can be read as sets, and read back', async ({ page }) => {
 });
 
 // M49 E: on a site that is not square the walls can take its directions, or stay square.
+test('an irregular plot with an inner corner is followed too', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('mode-volume').click();
+  await page.getByTestId('volume-fixture').selectOption('sets/plot');
+  await expect(page.getByTestId('set-verdict')).toHaveText('passes', { timeout: 60_000 });
+  await expect(page.getByTestId('walls-follow')).toHaveClass(/primary/);
+  await expect(page.getByTestId('volume-error')).toHaveCount(0);
+});
+
 test('walls follow a splayed site, and can be made square again', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('mode-volume').click();

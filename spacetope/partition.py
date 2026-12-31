@@ -34,6 +34,9 @@ UNIT = (1.4, 2.4)           # m, the side of a unit, at least and at most
 UNITS_MAX = 1500            # over all storeys; a larger void gets larger units
 STAIR = (2.4, 4.8)          # m, when a building of several storeys names no stair
 HOME = 0.1                  # a unit that is no longer with the space it began with, when the search begins from a plan
+BEND = 0.05                 # per degree by which a wall turns where the site folds it: better a wall that ends there
+SOUR = 12.0                 # a corner of a room of 60 degrees; it is free from ACUTE on, and dearer when it is sharper
+ACUTE = 67.0
 REPAIRS = 9                 # short searches after the long one, while something important is not met
 AIR = 0                     # nobody's: outside the void, or not built
 
@@ -57,7 +60,8 @@ class Lattice:
     ys: list[int]
     n: int
     ground: list[list[bool]]        # per storey, per unit (row by row): is it inside the void
-    area: list[float] | None = None     # m2 per unit where that is not what the lines say: a plan stretched over its site (`frame`)
+    area: list[float] | None = None     # m2 per unit where that is not what the lines say: a plan stretched over its site
+    frame: object = None                # the `frame.Frame` that stretches it
 
     @property
     def nx(self) -> int:
@@ -68,11 +72,11 @@ class Lattice:
         return len(self.ys) - 1
 
 
-def lattice(grounds: dict, unit: float) -> Lattice:
+def lattice(grounds: dict, unit: float, also: tuple = ((), ())) -> Lattice:
     """Lines at the straight edges of the void and evenly between them. A unit counts only when it is wholly inside, so along an oblique edge
-    the building stands a little back."""
+    the building stands a little back. `also`: more lines in x and in y, in metres."""
     def lines(axis: int) -> list[int]:
-        at = set()
+        at = {round(1000 * float(v)) for v in also[axis]}
         for g in grounds.values():
             cs = [(round(x * 1000), round(y * 1000)) for x, y in g.exterior.coords]
             at |= {a[axis] for a, b in zip(cs, cs[1:]) if a[axis] == b[axis]}
@@ -188,6 +192,7 @@ class Plan:
         self.whole_of: dict[int, list[Whole]] = {}
         self.sized: list[list[Term]] = [[] for _ in range(self.N)]          # terms that depend on how large a space is
         self.in_wholes: list[list[Whole]] = [[] for _ in range(self.N)]
+        self.folds: dict[int, tuple] = self._folds() if lat.frame else {}
         self.home: list[int] | None = None          # who had each unit when the search began, if that is worth something
         self.bill = sum(self._off(a) for a in range(self.N))        # nobody has anything yet
 
@@ -279,6 +284,52 @@ class Plan:
             n += PINCH / CORNER
         return n
 
+    def _folds(self) -> dict[int, tuple]:
+        """Where the stretched board is no longer square enough. Unit of a storey -> the price of a wall that runs on in x, in y, past its upper right
+        corner, and of a sharp corner in each of the four units there: this one, the one to the right, the one behind, the one behind that."""
+        lat, f = self.lat, self.lat.frame
+        xs, ys = [v / 1000 for v in lat.xs], [v / 1000 for v in lat.ys]
+        lines = [{round(1000 * float(v)): m for m, v in enumerate(q)} for q in (f.xs, f.ys)]
+        some = [any(g[u] for g in lat.ground) for u in range(lat.nx * lat.ny)]
+        out = {}
+        for j in range(-1, lat.ny):
+            for i in range(-1, lat.nx):
+                x, y = xs[i + 1], ys[j + 1]
+                run = [BEND * f.bend(ax, lines[ax].get(round(1000 * v), 0), w) if v in q else 0.0 for ax, v, w, q in ((0, x, y, xs), (1, y, x, ys))]
+                run = [v if v > BEND else 0.0 for v in run]
+                sour = []
+                for b, a in ((j, i), (j, i + 1), (j + 1, i), (j + 1, i + 1)):
+                    if 0 <= b < lat.ny and 0 <= a < lat.nx and some[b * lat.nx + a]:
+                        t = f.lean((x, y), f.block_at((xs[a] + xs[a + 1]) / 2, (ys[b] + ys[b + 1]) / 2))
+                        t = t if (b, a) in ((j, i), (j + 1, i + 1)) else 180 - t
+                        sour.append(SOUR * min(2.0, max(0.0, (ACUTE - t) / (ACUTE - 60)) ** 3))
+                    else:
+                        sour.append(0.0)
+                if any(run) or any(sour):
+                    out[(j + 1) * self.X + i + 1] = (*run, *sour)
+        return out
+
+    def _fold(self, c: int) -> float:
+        z = self.folds.get(c % self.A)
+        if z is None:
+            return 0.0
+        o, X = self.own, self.X
+        p, q, r, s = o[c], o[c + 1], o[c + X], o[c + X + 1]
+        e = 0.0
+        if p != r and q != s and (p == q or r == s):
+            e += z[0]
+        if p != q and r != s and (p == r or q == s):
+            e += z[1]
+        if p and p != q and p != r:
+            e += z[2]
+        if q and q != p and q != s:
+            e += z[3]
+        if r and r != p and r != s:
+            e += z[4]
+        if s and s != q and s != r:
+            e += z[5]
+        return e
+
     def _thin(self, c: int) -> bool:
         o = self.own
         a = o[c]
@@ -294,6 +345,8 @@ class Plan:
     def _local(self, c: int) -> float:
         X = self.X
         e = CORNER * (self._corner(c) + self._corner(c - 1) + self._corner(c - X) + self._corner(c - X - 1))
+        if self.folds:
+            e += self._fold(c) + self._fold(c - 1) + self._fold(c - X) + self._fold(c - X - 1)
         t = self._thin
         e += THIN * (t(c) + t(c + 1) + t(c - 1) + t(c + X) + t(c - X))
         o, A = self.own, self.A
@@ -507,13 +560,14 @@ def _stand_shafts(p: Plan, sizes: list[tuple[float, float]], locked: set[int], r
         best = None
         for a, b in {(w, l), (l, w)}:
             for i in range(lat.nx):
-                i1 = next((q for q in range(i + 1, lat.nx + 1) if lat.xs[q] - lat.xs[i] >= a * 1000 - 200), None)
-                if i1 is None:
-                    break
                 for j in range(lat.ny):
-                    j1 = next((q for q in range(j + 1, lat.ny + 1) if lat.ys[q] - lat.ys[j] >= b * 1000 - 200), None)
-                    if j1 is None:
-                        break
+                    if p.locked[p.at(0, j, i)]:
+                        continue
+                    wide, deep = lat.frame.holding((lat.xs[i] / 1000 + a / 2, lat.ys[j] / 1000 + b / 2), a, b) if lat.frame else (a, b)
+                    i1 = next((q for q in range(i + 1, lat.nx + 1) if lat.xs[q] - lat.xs[i] >= wide * 1000 - 200), None)
+                    j1 = next((q for q in range(j + 1, lat.ny + 1) if lat.ys[q] - lat.ys[j] >= deep * 1000 - 200), None)
+                    if i1 is None or j1 is None:
+                        continue
                     spots = [(y, x) for y in range(j, j1) for x in range(i, i1)]
                     units = {p.at(k, y, x) for k in range(lat.n) for y, x in spots}
                     if any(q in taken for q in spots) or any(p.locked[c] for c in units):
@@ -528,6 +582,15 @@ def _stand_shafts(p: Plan, sizes: list[tuple[float, float]], locked: set[int], r
                         cost += 8.0         # shafts together
                     if on:
                         cost += 12.0
+                    if lat.frame:
+                        beside = {(y + dy, x + dx) for y, x in spots for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0))} - set(spots)
+                        if any(sum(not p.locked[p.at(k, y, x)] for y, x in beside) < 3 for k in range(lat.n)):
+                            cost += 40.0    # no way to it on some storey
+                        x0, y0, x1, y1 = (v / 1000 for v in (lat.xs[i], lat.ys[j], lat.xs[i1], lat.ys[j1]))
+                        if lat.frame.bent(x0, y0, x1, y1) > 1.0:
+                            cost += 40.0    # its walls would bend
+                        if abs(lat.frame.lean((cx, cy)) - 90) > 90 - ACUTE:
+                            cost += 40.0
                     if locked and not any(p.at(0, y, x) + d in locked - on for y, x in spots for d in p.D):
                         cost += 20.0
                     if best is None or cost < best[0]:
@@ -909,5 +972,18 @@ def search(brief: Brief, sets: list, start: Start, seed: int, steps: int) -> Pla
     for i in range(REPAIRS):            # warm, not hot: most of the plan stays while what is missing is looked for
         if not p.missing():
             break
+        before = (p.bill, list(p.own), list(p.level))
+        if any(t.owed and t.how == "side" and p.first_shaft <= t.a < p.first_room for t in p.terms):
+            try:                        # a stair without circulation beside it: lead some there, and see what becomes of it
+                _carve(p, rooms, hearts)
+            except VolumeInvalid:
+                pass
         anneal(p, rng, steps // 3, hot=(5.0, 3.0)[i % 2], aimed=0.05)
+        if p.bill > before[0] + 1e-9:
+            for a, k in enumerate(before[2]):
+                p.level[a] = k
+            for c in p.free:
+                if p.own[c] != before[1][c]:
+                    p.put(c, before[1][c])
+            p.bill = before[0]
     return p
