@@ -91,19 +91,21 @@ def rings_of(poly: Polygon) -> list[list[tuple[int, int]]]:
     return [r for r in ([_ring_ints(p.exterior)] + [_ring_ints(i) for i in p.interiors]) if len(r) >= 3]
 
 
-def conform(layout: Layout, tol: float = CONFORM_MM) -> Layout:
+def conform(layout: Layout, tol: float = CONFORM_MM, stacked: bool = False) -> Layout:
     """Round every vertex to a whole millimetre and put each vertex that lies on a neighbour's wall into that wall,
     so two spaces that meet hold the same edges. A neighbour is a prism whose height range overlaps. A shaft passes
-    a vertex from one level to the next, so the pass repeats until nothing moves. Idempotent."""
+    a vertex from one level to the next, so the pass repeats until nothing moves. Idempotent.
+    `stacked`: spaces that stand on each other are neighbours too. Slanted walls need it: two storeys may cut one line at different places, and
+    after rounding the pieces are no longer on one line."""
     for _ in range(6):
-        out, changed = _conform_once(layout, tol)
+        out, changed = _conform_once(layout, tol, stacked)
         layout = out
         if not changed:
             break
     return layout
 
 
-def _conform_once(layout: Layout, tol: float) -> tuple[Layout, bool]:
+def _conform_once(layout: Layout, tol: float, stacked: bool = False) -> tuple[Layout, bool]:
     names = list(layout)
     rings = {n: rings_of(layout[n].poly) for n in names}
     pts, owner = [], []
@@ -120,7 +122,7 @@ def _conform_once(layout: Layout, tol: float) -> tuple[Layout, bool]:
     z1 = np.array([layout[n].z1 for n in names])
     out: Layout = {}
     for i, n in enumerate(names):
-        near = (own != i) & (np.minimum(z1[own], z1[i]) > np.maximum(z0[own], z0[i]))
+        near = (own != i) & (np.minimum(z1[own], z1[i]) + stacked > np.maximum(z0[own], z0[i]))
         if rings[n]:
             xs = [p[0] for r in rings[n] for p in r]
             ys = [p[1] for r in rings[n] for p in r]

@@ -377,9 +377,10 @@ button `sets`. How it works and what it cannot do: `docs/M49.md` part J.
 
 ### Walls that follow the site
 
-`walls: follow` in a brief of sets lets the walls take the directions of a site with four sides, however skewed: the outer walls run along its edges and
-the inner ones turn gradually between them. Areas stay as asked, and a stair still holds its rectangle. Try `spacetope volume fixtures/sets/splayed.yaml --svg splayed.svg
---build`, or the buttons **square walls** and **walls follow the site** on the canvas. A site with a corner under 60 degrees, or without four sides, is built square.
+`walls: follow` in a brief of sets lets the walls take the directions of the site, whatever its outline: an L, a pentagon, an irregular plot. The outer walls run along its edges, the
+inner ones turn gradually between them and bend only where the site does. Areas stay as asked, and a stair still holds its rectangle. Try `spacetope volume
+fixtures/sets/plot.yaml --svg plot.svg --build`, or the buttons **square walls** and **walls follow the site** on the canvas. A corner under 60 degrees is cut off and
+stays unbuilt. A site with a courtyard or more than 16 corners is built square, and the result says why.
 
 ### From rooms to volume
 
