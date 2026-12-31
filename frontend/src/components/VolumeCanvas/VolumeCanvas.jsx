@@ -90,7 +90,7 @@ function Scene() {
 export default function VolumeCanvas() {
   const s = useVolumeStore();
   const grouped = s.result?.kind === 'wings' || s.result?.kind === 'sets';
-  const fixed = s.brief?.groups?.length > 0 || s.brief?.sets?.length > 0;      // the brief itself says how it is laid out
+  const fixed = !!s.origin || s.brief?.groups?.length > 0 || s.brief?.sets?.length > 0;      // the brief itself says how it is laid out
   useEffect(() => { s.loadFixtures(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { window.__volume = { bodies: s.result?.bodies?.length || 0, cells: s.result?.cells?.length || 0, groups: s.result?.groups?.length || 0, sets: s.result?.sets?.length || 0 }; }, [s.result]);
   // look at the middle of the void; nothing in the scene is moved, so a body's handle sits on the body
@@ -108,14 +108,17 @@ export default function VolumeCanvas() {
   return (
     <div className="volume volume--dark" data-testid="volume-canvas">
       <div className="volume__bar">
-        <select value={s.brief?.name || ''} onChange={(e) => e.target.value && s.loadFixture(e.target.value)} data-testid="volume-fixture">
+        <select value={s.brief?.name || ''} onChange={(e) => e.target.value && e.target.value !== s.brief?.name && s.loadFixture(e.target.value)} data-testid="volume-fixture">
           <option value="">void brief…</option>
+          {s.origin && <option value={s.brief.name}>from rooms: {s.brief.name}</option>}
           {s.fixtures.map((f) => <option key={f.name} value={f.name}>{f.name} ({f.spaces} rooms)</option>)}
         </select>
         {!fixed && ['voronoi', 'power', 'slice', 'grid', 'hex', 'sets'].map((k) => (
           <button key={k} className={k === s.kind ? 'primary' : ''} disabled={!s.brief} onClick={() => s.setKind(k)} data-testid={`vkind-${k}`}>{k}</button>
         ))}
         <label>seed <input type="number" value={s.seed} min={0} style={{ width: 48 }} onChange={(e) => s.setSeed(parseInt(e.target.value, 10) || 0)} /></label>
+        {s.origin && <button className="primary" disabled={s.busy} onClick={() => s.solve({ fresh: true })} data-testid="arrange-again">{s.busy ? 'arranging…' : 'arrange again'}</button>}
+        {s.origin && !s.result?.opened && <button disabled={s.busy} onClick={s.backToOption} data-testid="back-to-option">back to option #{s.origin.index}</button>}
         {grouped && [null, ...s.result.storeys.map((q) => q.level)].map((k) => (
           <button key={`${k}`} className={s.storey === k ? 'primary' : ''} onClick={() => s.setStorey(k)} data-testid={`storey-${k ?? 'all'}`}>{k === null ? 'all storeys' : `storey ${k}`}</button>
         ))}

@@ -120,9 +120,9 @@ def _width(s: Space) -> float:
     return round(min(default_min_width(_area(s)), 0.9 * min(s.w, s.l)), 3)
 
 
-def _one(brief: Brief, sets: list, seed: int, steps: int, i: int) -> tuple[Layout, list[Space], float, int]:
+def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Start | None = None) -> tuple[Layout, list[Space], float, int]:
     """One search, as a layout: the rooms, the circulation of every storey, the shafts."""
-    start = _start(brief, sets, 1000 * seed + i)
+    start = start or _start(brief, sets, 1000 * seed + i)
     n = start.lat.n
     moves = steps * sum(sum(g) for g in start.lat.ground)
     p = _pt.search(brief, sets, start, 1000 * seed + i, moves)
@@ -150,7 +150,8 @@ def _one(brief: Brief, sets: list, seed: int, steps: int, i: int) -> tuple[Layou
         if q is not None:
             spaces.append(Space(f"circulation_{k}", w=clear / 1000, l=round(q.area / 1000 / clear, 3), h=H / 1000, program="corridor", wishes={"level": k, "generated": True}))
     for name, prog, sw, sl in start.shafts:
-        spaces.append(Space(name, w=sw, l=sl, h=H * n / 1000, program=prog, serves=(0, n - 1), wishes={"generated": True}))
+        spaces.append(Space(name, w=sw, l=sl, h=H * p.tall[p.ids[name]] / 1000, program=prog,
+                            serves=(p.level[p.ids[name]], p.level[p.ids[name]] + p.tall[p.ids[name]] - 1), wishes={"generated": True}))
     return lay, spaces, p.bill, moves
 
 
@@ -164,11 +165,11 @@ def _tidy(brief: Brief, spaces: list[Space], n: int, H: float) -> Brief:
 
 
 def _try(args) -> tuple:
-    brief, sets, seed, steps, i = args
+    brief, sets, seed, steps, i, start = args
     grounds = storey_grounds(brief)
     H = float(brief.level_height or max(s.h for s in brief.spaces))
     try:
-        lay, spaces, bill, moves = _one(brief, sets, seed, steps, i)
+        lay, spaces, bill, moves = _one(brief, sets, seed, steps, i, start)
     except VolumeInvalid as e:
         return None, e.problems
     b = Building(_tidy(brief, spaces, len(grounds), H), sets, _layout.conform(lay), grounds, H, [], bill, seed, moves)
@@ -178,9 +179,9 @@ def _try(args) -> tuple:
     return (hard, broken, bill, i), b
 
 
-def build(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS, workers: int = 1) -> Building:
+def build(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS, workers: int = 1, start: _pt.Start | None = None) -> Building:
     """The best of a batch of searches: fewest broken checks, then fewest broken sets, then the lowest bill. When even the best breaks a check or a whole set there is
-    another batch, up to `starts` searches. The answer does not depend on `workers`."""
+    another batch, up to `starts` searches. `start`: a plan to begin from (`carry`). The answer does not depend on `workers`."""
     sets, problems = validate(brief)
     wrong = [p for p in problems if p.severity == "error"]
     if wrong:
@@ -189,7 +190,7 @@ def build(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS,
     pool = ProcessPoolExecutor(min(workers, BATCH)) if workers > 1 and starts > 1 else None
     try:
         for first in range(0, starts, BATCH):
-            jobs = [(brief, sets, seed, steps, i) for i in range(first, min(starts, first + BATCH))]
+            jobs = [(brief, sets, seed, steps, i, start) for i in range(first, min(starts, first + BATCH))]
             for g in pool.map(_try, jobs) if pool else map(_try, jobs):
                 (bad if g[0] is None else good).append(g)
             if any(g[0][:2] == (0, 0) for g in good):
@@ -261,9 +262,9 @@ def overhang(b: Building) -> list[dict]:
     return out
 
 
-def evaluate(b: Building) -> dict:
+def evaluate(b: Building, checked: dict | None = None) -> dict:
     t = _layout.Table(b.layout, conformed=True)
-    ch = checks(b, t)
+    ch = checked or checks(b, t)
     out = {"scores": _layout.scores(b.brief, t), "checks": {k: {"passed": bool(p), "detail": d} for k, (p, d) in ch.items()},
            "ok": all(p for p, _ in ch.values()), "sets": _sets.report(b.brief, b.sets, t)}
     if _aff.written(b.brief):
@@ -278,9 +279,10 @@ def solve(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS,
     return describe(b, round(1000 * (time.perf_counter() - t0)))
 
 
-def describe(b: Building, ms: int = 0) -> dict:
+def describe(b: Building, ms: int = 0, checked: dict | None = None) -> dict:
+    """`checked`: verdicts reached elsewhere, in place of `checks`."""
     t1 = time.perf_counter()
-    ev = evaluate(b)
+    ev = evaluate(b, checked)
     H = to_mm(b.H)
     n = len(b.grounds)
     m = lambda ring: [[x / 1000.0, y / 1000.0] for x, y in ring]  # noqa: E731

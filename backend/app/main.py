@@ -255,6 +255,12 @@ class VolumeSolveRequest(BaseModel):
     pins: list[str] = []
     scales: dict[str, float] | None = None
     relax: bool = True
+    layout: dict[str, Any] | None = None     # an option of rooms to begin from (M49 D), as /api/volume/from-option gave it
+
+
+class FromOptionRequest(BaseModel):
+    job_id: str
+    index: int
 
 
 @app.get("/api/volume/fixtures")
@@ -291,10 +297,39 @@ def volume_solve(req: VolumeSolveRequest) -> dict:
     if req.kind not in (*KINDS, "sets"):
         raise HTTPException(422, f"unknown tessellation {req.kind}; choose from {[*KINDS, 'sets']}")
     try:
+        if req.layout:
+            from spacetope import carry
+            try:
+                lay = carry.layout_of(req.layout)
+            except (KeyError, TypeError, ValueError) as e:
+                raise HTTPException(422, f"the layout cannot be read: {e}")
+            return carry.solve(_volume_brief(req.brief), lay, req.seed, workers=4)
         return volume.solve(_volume_brief(req.brief), req.kind, req.seed, positions=req.positions, pins=tuple(req.pins),
                             scales=req.scales, relaxed=req.relax, workers=4)
     except storeys.VolumeInvalid as e:
         raise HTTPException(422, {"message": "invalid brief", "problems": [p.to_dict() for p in e.problems]})
+
+
+@app.post("/api/volume/from-option")
+def volume_from_option(req: FromOptionRequest) -> dict:
+    """An option of `rooms`, opened in `volume` as it is: {brief, layout, result}. Nothing moves until it is solved again with `layout`."""
+    from spacetope import carry
+    from spacetope.layout import from_placement
+    from spacetope.storeys import VolumeInvalid
+    job = JOBS.get(req.job_id)
+    if job is None or job["status"] != "done":
+        raise HTTPException(404, "unknown or unfinished job")
+    if not (0 <= req.index < len(job["results"])):
+        raise HTTPException(404, "no such option")
+    o: Option = job["results"][req.index]["option"]
+    if not o.ok or o.realised is None:
+        raise HTTPException(409, "option did not verify; it cannot be opened")
+    lay = from_placement(o.placement)
+    try:
+        _, result = carry.opened(o.realised.brief, lay)
+    except VolumeInvalid as e:
+        raise HTTPException(422, {"message": "invalid brief", "problems": [p.to_dict() for p in e.problems]})
+    return {"brief": o.realised.brief.to_dict(), "layout": {n: p.to_dict() for n, p in lay.items()}, "result": result}
 
 
 @app.post("/api/volume/free")

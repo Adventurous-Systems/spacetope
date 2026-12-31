@@ -219,6 +219,7 @@ Small briefs return options in seconds. The 64-space three-level school takes ab
 | `spacetope export --stem STEM --obj F.obj --json F.json` | Write OBJ and JSON of an option saved with `--save`. |
 | `spacetope programme NAME --seeds 0-99 --out DIR` | Draw briefs from a building programme (see below). `--dataset rows.jsonl` writes training rows instead. |
 | `spacetope volume BRIEF [--build] [--out STEM] [--svg F]` | A brief with `groups`: lay departments out as wings. `--build` checks in topologic that each is one maximal cell; `--out` writes rooms and departments as BREP. |
+| `spacetope volume --from STEM [--again] [--build] [--out STEM] [--svg F]` | Open an option that `generate --save` wrote; `--again` lays its spaces out anew from where they stand. |
 | `spacetope volume BRIEF [--kind power] [--scales JSON] [--free]` | Float a schedule as bodies on springs in a void and cut storey cells. `--free` also builds the free-cell sketch. |
 | `python bench.py --out bench/scoreboard.csv` | Scoreboard over every generator, brief and seed. |
 | `python bench.py --fixtures all --seeds 0-1 --per-option out/options.csv --save-placements out/placements` | Also a row per option and every placement; `--resume` continues a stopped run. |
@@ -373,6 +374,18 @@ its contacts and affinities already join all its spaces. Nothing else is given: 
 fixtures/sets/ring.yaml --svg ring.svg --build` shares the void out among the spaces, finds the circulation they need, gives them their areas and asks
 topologic for the maximal cells of every set. `--kind sets` reads any void brief this way. In the browser: **volume**, then a brief under `sets/`, or the
 button `sets`. How it works and what it cannot do: `docs/M49.md` part J.
+
+### From rooms to volume
+
+An option made in `rooms` can go on in `volume`. It opens exactly as it was built. **Arrange again** then lays the same spaces out anew, beginning from
+that plan: rooms may take any right-angled outline, the circulation is shortened, and what need not move stays.
+
+```bash
+spacetope generate fixtures/clinic.yaml --out out/clinic --save
+spacetope volume --from out/clinic/option_00 --again --build --svg clinic.svg
+```
+
+In the browser: **Open option in volume** under the options. What is kept and what is not: `docs/M49.md` part D.
 
 ### The wing template: departments
 

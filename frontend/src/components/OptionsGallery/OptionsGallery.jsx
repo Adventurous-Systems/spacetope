@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import useAppStore from '../../stores/appStore';
+import useVolumeStore from '../../stores/volumeStore';
 import { COMMITMENT, commitmentCounts, commitmentOf, isHard, ledger, missed, sentence, turnedText,
   unmeasuredNames, wishKey, wishSpaces, wishText } from './affinityText';
 import { Letter, NorthArrow } from './marks';
@@ -99,7 +101,7 @@ function Affinity({ aff, orientation, open }) {
   );
 }
 
-export default function OptionsGallery() {
+export default function OptionsGallery({ onOpened }) {
   const rawOptions = useAppStore((s) => s.options);
   const wishSort = useAppStore((s) => s.wishSort);
   const options = wishSort ? [...rawOptions].sort((a, b) => rank(b, wishSort) - rank(a, wishSort)) : rawOptions;
@@ -113,6 +115,13 @@ export default function OptionsGallery() {
   const viewOption = useAppStore((s) => s.viewOption);
   const selectAndExport = useAppStore((s) => s.selectAndExport);
   const exported = useAppStore((s) => s.exported);
+  const job = useAppStore((s) => s.job);
+  const [notOpened, setNotOpened] = useState(null);
+  const openInVolume = async () => {
+    setNotOpened(null);
+    if (await useVolumeStore.getState().openOption(job.job_id, current)) onOpened();
+    else setNotOpened(useVolumeStore.getState().error);
+  };
   return (
     <div className="gallery" data-testid="options-gallery">
       <h3>Options ({options.length})</h3>
@@ -149,6 +158,10 @@ export default function OptionsGallery() {
           Select option #{current} and export
         </button>
       )}
+      {current != null && options[current]?.ok && (
+        <button className="gallery__select" onClick={openInVolume} data-testid="open-in-volume">Open option #{current} in volume</button>
+      )}
+      {notOpened && <div className="card__unmet">{notOpened}</div>}
       {exported && (
         <div className="gallery__exported" data-testid="exported">
           Exported: {Object.values(exported.selected).map((p) => <div key={p}>{p}</div>)}
