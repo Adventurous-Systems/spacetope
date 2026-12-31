@@ -246,7 +246,7 @@ def checks(b: Building, t) -> dict[str, tuple[bool, str]]:
         if L[s.name].poly.buffer(-(to_mm(_width(s)) / 2 - 12)).is_empty:
             off.append(f"{s.name} is narrower than {_width(s):g} m everywhere")
     out["bands"] = (not off, some(off) or "areas within 10 %, no room narrower than it asks")
-    framed = frame_of(brief) is not None
+    framed = _layout.slanted(L)              # by its site, or because a corridor was bent by hand
     join = "round" if framed else "mitre"       # a disc as wide as asked passes; where walls meet at a slant the tip of a mitre lies much farther out
     tight = [s.name for s in brief.spaces if s.program == "corridor" and s.name in L
              and (e := L[s.name].poly.buffer(-(500 * _narrow(b) - 12), join_style=join)).geom_type != "Polygon"]
@@ -261,13 +261,19 @@ def checks(b: Building, t) -> dict[str, tuple[bool, str]]:
     if framed:                                  # what a square plan has by itself
         askew = [s.name for s in brief.spaces if s.is_vertical and not holds(L[s.name].poly, to_mm(s.w), to_mm(s.l))]
         out["shafts"] = (not askew, f"no rectangle of the size asked fits into {some(askew)}" if askew else "every stair and lift holds its rectangle")
-        sharp = sorted((min(angles(straight(q.poly))), name) for name, q in L.items())
+        sharp = sorted((min(angles(_firm_corners(q.poly))), name) for name, q in L.items())
         out["corners"] = (sharp[0][0] >= 59.5, f"the sharpest corner has {sharp[0][0]:.0f} degrees ({sharp[0][1]})")
     grounds = {k: shapely.affinity.scale(g, 1000, 1000, origin=(0, 0)) for k, g in b.grounds.items()}
     H = to_mm(b.H)
     out_of = [n for n, q in L.items() for k in range(q.z0 // H, (q.z1 - 1) // H + 1) if q.poly.difference(grounds[k].buffer(2)).area > 100]
     out["inside_void"] = (not out_of, some(sorted(set(out_of))) or "ok")
     return out
+
+
+def _firm_corners(p: Polygon) -> list:
+    """The corners of a plan, two that are less than 2 cm apart as one: the short edge between them would hide a sharp corner."""
+    ring = straight(p)
+    return [c for i, c in enumerate(ring) if shapely.Point(c).distance(shapely.Point(ring[i - 1])) >= 20]
 
 
 def _narrow(b: Building) -> float:
@@ -322,7 +328,8 @@ def describe(b: Building, ms: int = 0, checked: dict | None = None) -> dict:
     ev["scores"]["circulation_share"] = round(1 - rooms / max(1.0, sum(q.volume for name, q in b.layout.items() if b.brief.space(name).program in ("room", "corridor", "stair", "elevator"))), 6)
     storeys = [{"level": k, "ground": [list(c) for c in b.grounds[k].exterior.coords[:-1]], "has": round(b.grounds[k].area, 1),
                 "asked": round(sum(q.area for q in b.layout.values() if q.z0 <= k * H < q.z1) / 1e6, 1)} for k in range(n)]
-    return {"kind": "sets", "seed": b.seed, "levels": n, "level_height": b.H, "fill": 1.0, "positions": {}, "bodies": [], "springs": [],
+    from .edit import handles
+    return {**handles(b), "kind": "sets", "seed": b.seed, "levels": n, "level_height": b.H, "fill": 1.0, "positions": {}, "bodies": [], "springs": [],
             "room_levels": {name: q.z0 // H for name, q in b.layout.items() if b.brief.space(name).program == "room"}, "storeys": storeys,
             "ground": storeys[0]["ground"], "cells": cells, "overhang": overhang(b), "warnings": [p.to_dict() for p in b.warnings],
             "atoms": [{"sets": list(k), "spaces": v} for k, v in _sets.atoms(b.sets, [s.name for s in b.brief.spaces if s.program == "room"]).items()],

@@ -310,6 +310,27 @@ def volume_solve(req: VolumeSolveRequest) -> dict:
         raise HTTPException(422, {"message": "invalid brief", "problems": [p.to_dict() for p in e.problems]})
 
 
+class EditRequest(BaseModel):
+    brief: dict[str, Any]           # `built` of the plan that is edited
+    layout: dict[str, Any]          # and its `layout`
+    edit: dict[str, Any]            # one drag of a wall or a corridor, as `spacetope.edit.apply` reads it
+    adjust: bool = True             # the other walls make up for it
+
+
+@app.post("/api/volume/edit")
+def volume_edit(req: EditRequest) -> dict:
+    """A plan after one drag, with all readings (M49 F). Nothing is stored; a few hundredths of a second, so it can follow the pointer."""
+    from spacetope import carry, edit, storeys
+    try:
+        lay = carry.layout_of(req.layout)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(422, f"the layout cannot be read: {e}")
+    try:
+        return edit.solve(_volume_brief(req.brief), lay, req.edit, req.adjust)
+    except storeys.VolumeInvalid as e:
+        raise HTTPException(422, {"message": "the edit was refused", "problems": [p.to_dict() for p in e.problems]})
+
+
 @app.post("/api/volume/from-option")
 def volume_from_option(req: FromOptionRequest) -> dict:
     """An option of `rooms`, opened in `volume` as it is: {brief, layout, result}. Nothing moves until it is solved again with `layout`."""

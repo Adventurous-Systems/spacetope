@@ -11,6 +11,11 @@ const post = async (path, body) => {
 };
 
 /** Volume mode: bodies on springs in a void. The server floats them and cuts storey cells; only the newest request counts. */
+const plain = { editing: false, leg: null, past: [], drag: null, told: null };
+let asking = false;       // one edit at a time goes to the server; of those that come meanwhile only the newest counts
+let newest = null;
+let letGo = false;        // the pointer was let go while an answer was still on its way
+
 const useVolumeStore = create((set, get) => ({
   fixtures: [],
   brief: null,
@@ -28,13 +33,21 @@ const useVolumeStore = create((set, get) => ({
   error: null,
   sketch: null,
   sketching: false,
+  editing: false,         // walls and corridors can be dragged; one storey, seen from above
+  style: 'shift',         // what dragging a corridor's middle line does: shift | jog | bend
+  adjust: true,           // the other walls make up for a drag
+  whole: false,           // a dragged wall takes everything in its line along
+  leg: null,              // the corridor leg picked last: { space, leg }
+  past: [],               // plans before each edit, newest last
+  drag: null,             // the plan a drag began from
+  told: null,             // what became of the last edit
 
   loadFixtures: async () => {
     try { set({ fixtures: await (await fetch('/api/volume/fixtures')).json() }); } catch (e) { set({ error: e.message }); }
   },
   loadFixture: async (name) => {
     const brief = await (await fetch(`/api/volume/fixtures/${name}`)).json();
-    set({ brief, origin: null, result: null, pins: [], scales: {}, selected: null, storey: null, sketch: null, error: null });
+    set({ brief, origin: null, result: null, pins: [], scales: {}, selected: null, storey: null, sketch: null, error: null, ...plain });
     get().solve({ fresh: true });
   },
   /** An option of rooms, shown as it is. Resolves to false when it could not be opened. */
@@ -42,11 +55,11 @@ const useVolumeStore = create((set, get) => ({
     try {
       const { brief, layout, result } = await post('/api/volume/from-option', { job_id: jobId, index });
       set({ brief: { ...brief, name: `${brief.name} #${index}` }, origin: { index, layout, result }, result, seed: 0, pins: [], scales: {}, selected: null, storey: null,
-            sketch: null, error: null });
+            sketch: null, error: null, ...plain });
       return true;
     } catch (e) { set({ error: e.message }); return false; }
   },
-  backToOption: () => set({ result: get().origin.result, selected: null, storey: null }),
+  backToOption: () => set({ result: get().origin.result, selected: null, storey: null, ...plain }),
   solve: async ({ fresh = false, positions = null, relax = true } = {}) => {
     const wish = { fresh, positions, relax };
     if (get().busy) { set({ queued: wish }); return; }
@@ -56,7 +69,7 @@ const useVolumeStore = create((set, get) => ({
     try {
       const start = fresh || !Object.keys(result?.positions || {}).length ? positions : positions || result.positions;
       const out = await post('/api/volume/solve', origin ? { brief, kind: 'sets', seed, layout: origin.layout } : { brief, kind, seed, relax, positions: start, pins: start ? pins : [], scales });
-      if (get().brief === brief) set({ result: out, sketch: null });      // another brief may have been opened meanwhile
+      if (get().brief === brief) set({ result: out, sketch: null, past: [], told: null, leg: null });      // another brief may have been opened meanwhile
     } catch (e) { set({ error: e.message }); }
     const queued = get().queued;
     set({ busy: false, queued: null });
@@ -90,6 +103,36 @@ const useVolumeStore = create((set, get) => ({
     try { set({ sketch: await post('/api/volume/free', { brief, seed, positions: result.positions, scales }) }); } catch (e) { set({ error: e.message }); }
     set({ sketching: false });
   },
+  setEditing: (editing) => set({ editing, leg: null, told: null, selected: null, storey: editing ? get().storey ?? 0 : get().storey }),
+  setTool: (tool) => set(tool),
+  pickLeg: (leg) => set({ leg }),
+  /** While the pointer moves: the plan the drag began from, with this edit. */
+  tryEdit: async (edit) => {
+    if (!get().drag) { letGo = false; set({ drag: get().result, error: null }); }
+    newest = edit;
+    if (asking) return;
+    asking = true;
+    while (newest) {
+      const now = newest; const base = get().drag;
+      newest = null;
+      try {
+        const out = await post('/api/volume/edit', { brief: base.built, layout: base.layout, edit: now, adjust: get().adjust });
+        if (get().drag === base) set({ result: { ...base, ...out, seed: base.seed, warnings: base.warnings, opened: false }, told: out.edited });
+      } catch (e) { if (get().drag === base) set({ told: { stopped: e.message, went: 0 } }); }
+    }
+    asking = false;
+    if (letGo) get().endEdit();
+  },
+  /** The pointer was let go: what is shown counts, once the last answer is in. */
+  endEdit: () => {
+    const { drag, result, past } = get();
+    if (!drag) return;
+    if (asking) { letGo = true; return; }
+    letGo = false;
+    set({ drag: null, past: result === drag ? past : [...past, drag].slice(-50) });
+  },
+  editOnce: async (edit) => { await get().tryEdit(edit); get().endEdit(); },
+  undo: () => { const { past, drag } = get(); if (past.length && !drag) set({ result: past[past.length - 1], past: past.slice(0, -1), told: null, leg: null }); },
   closeSketch: () => set({ sketch: null }),
 }));
 
