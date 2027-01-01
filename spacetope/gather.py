@@ -156,11 +156,12 @@ def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Sta
     moves = steps * sum(sum(g) for g in start.lat.ground)
     p = _pt.search(brief, sets, start, 1000 * seed + i, moves)
     spec = door_spec(brief)
-    door = 1000 * (spec["room"]["w"] + 2 * spec["jamb"]) + 20
+    spare = 20 if f else 10             # two walls rounded to a centimetre come at most one nearer; on a slanted site the board bends too
+    door = 1000 * (spec["room"]["w"] + 2 * spec["jamb"]) + spare
     clear = 1000 * _clear(brief)
     width = [0.0] * p.N
     for r in p.rooms:
-        width[p.ids[r.name]] = 1000 * r.width + 20
+        width[p.ids[r.name]] = 1000 * r.width + spare
     need = [(p.ids[a], p.ids[b]) for a, b in brief.contacts if a in p.ids and b in p.ids]
     for t in p.terms:                   # what the plan has, the walls keep: doors, the way in, a wall for a window
         if t.owed == 0 and t.how in ("side", "dir"):
