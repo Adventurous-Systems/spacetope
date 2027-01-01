@@ -45,6 +45,9 @@ class BeamParams:
     w_affinity: float = 8.0        # per unit of soft weight for a touch/apart/stack/same_level affinity met (PLAN M20); 0 turns it off
     doors_ahead: bool | None = None  # drop moves after which a door the brief needs can no longer be made (M31 C1). None = always
                                    # under `access: graph`, elsewhere only when a plan made without it fails (`multilevel.doors_if_needed`)
+    ahead_tries: int = 3           # orders tried when look-ahead finds no way on (M31), each with twice the beam of the one before
+    ways_meet: bool = False        # circulation of several corridors that meet by openings (M50 C): they are laid first, in the order they meet and
+                                   # never side by side, then the rooms wall by wall (`ways_order`). `rooms.options` sets it; off, nothing changes
     affinity_order: bool = True    # spaces joined by stack/touch group affinities are placed as one run after the corridors (M20)
 
 
@@ -477,6 +480,38 @@ def _network_order(brief: Brief, rng: random.Random, names, near, area, degree, 
     return out + rooms
 
 
+def ways_order(brief: Brief, rng: random.Random, order: list[Space]) -> list[Space]:
+    """Corridors that meet, then rooms (M50 C). The corridors outward from the one that meets most others, so that each has a placed one to join and the
+    last of a ring closes it. Then the room with the most walls to rooms already placed, then the most contacts, then as `order` has it: a
+    room that waits for its neighbours loses the one place where it touches all of them."""
+    by = {s.name: s for s in order}
+    near: dict[str, set[str]] = {n: set() for n in by}
+    for a, b in brief.contacts:
+        if a in by and b in by:
+            near[a].add(b)
+            near[b].add(a)
+    halls = [s.name for s in order if s.program == "corridor"]
+    out: list[str] = []
+    while len(out) < len(halls):
+        queue = [max((n for n in halls if n not in out), key=lambda n: (len(near[n] & set(halls)), max(by[n].w, by[n].l)))]
+        while queue:
+            n = queue.pop(0)
+            if n not in out:
+                out.append(n)
+                nxt = sorted(m for m in near[n] & set(halls) if m not in out)
+                rng.shuffle(nxt)
+                queue += nxt
+    left = [s.name for s in order if s.program != "corridor"]
+    laid: set[str] = set(out)
+    rooms = lambda n: {m for m in near[n] if by[m].program == "room"}
+    while left:
+        n = max(left, key=lambda m: (by[m].is_circulation, len(rooms(m) & laid), len(near[m]), -left.index(m)))
+        left.remove(n)
+        laid.add(n)
+        out.append(n)
+    return [by[n] for n in out]
+
+
 def placing_order(brief: Brief, rng: random.Random, spaces: list[Space] | None, p: "BeamParams", grow: str,
                   aff: "AffinityTerms | None", fixed=()) -> list[Space]:
     """The order `beam_search` places a level's spaces in (shared with `StepEnv`). `grow: corridor` is the order from
@@ -488,7 +523,7 @@ def placing_order(brief: Brief, rng: random.Random, spaces: list[Space] | None, 
         order = pair_adjacent(brief, order, _must_pairs(aff))
     if aff is not None and p.affinity_order:
         order = aff.group_run(order)
-    return order
+    return ways_order(brief, rng, order) if p.ways_meet else order
 
 
 def start_lengths(brief: Brief, order: list[Space], envelope: dict[str, int] | None, p: "BeamParams", grow: str) -> dict[str, int]:
@@ -702,6 +737,8 @@ def _all_moves_named(brief, state, space, p, height, envelope, context, level_z,
     if at is None and brief.access == "graph" and space.program == "corridor":
         out += _span_moves(brief, placed, space, p, targets, height, envelope, context, level_z)
         out = [mv for mv in out if not _alongside(brief, space.name, mv[1])] or out
+    elif at is None and p.ways_meet and space.program == "corridor":
+        out = [mv for mv in out if not _alongside(brief, space.name, mv[1])]
     if not out and restrict:  # required partner has no free face: fall back to any placed space
         out = _moves_to_named(brief, state, space, p, [n for n in placed if n not in partners], others, orientations,
                               height, envelope, context, level_z, tight=tight, aff=aff, pass_="any", at=at, grow=grow)
@@ -720,10 +757,10 @@ def _all_moves_named(brief, state, space, p, height, envelope, context, level_z,
 
 
 def _alongside(brief: Brief, name: str, placed: dict[str, Box]) -> bool:
-    """The passage runs side by side with another: one wide passage, where the network asks for a turn (M31 B)."""
+    """The passage runs side by side with another: one wide passage, where the brief asks for two that meet (M31 B, M50 C)."""
     box = placed[name]
     for n, o in placed.items():
-        if n != name and is_passage(brief, n) and (box.w >= box.l) == (o.w >= o.l):
+        if n != name and brief.space(n).program == "corridor" and (box.w >= box.l) == (o.w >= o.l):
             if any(touches(box, o, s)[0] for s in (("+y", "-y") if box.w >= box.l else ("+x", "-x"))):
                 return True
     return False
@@ -785,7 +822,7 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
                 else:
                     axis, length = "x", sw
                     y = pbox.y1 if side == "+y" else pbox.y - sl
-                if grow == "corridor" and pspace.program == "corridor" and space.program == "room":
+                if grow == "corridor" and not p.ways_meet and pspace.program == "corridor" and space.program == "room":
                     long_axis = "y" if pbox.l >= pbox.w else "x"
                     if (side in ("+y", "-y") and long_axis == "y") or (side in ("+x", "-x") and long_axis == "x"):
                         if at is None:
@@ -867,9 +904,6 @@ def _moves_to_named(brief, state, space, p, targets, others, orientations, heigh
     return out
 
 
-AHEAD_TRIES = 3      # orders tried when look-ahead finds no way on (M31), each with twice the beam of the one before
-
-
 class _DeadEnd(Exception):
     pass
 
@@ -880,7 +914,7 @@ def beam_search(brief: Brief, params: BeamParams | None = None, seed: int = 0, *
     without look-ahead, and the checks say what failed."""
     trace = kw.get("trace")
     kept = len(trace) if trace is not None else 0
-    for attempt in range(AHEAD_TRIES):
+    for attempt in range((params or BeamParams()).ahead_tries):
         try:
             return _beam_search(brief, params, seed, attempt=attempt, **kw)
         except _DeadEnd:

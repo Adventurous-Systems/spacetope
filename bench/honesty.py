@@ -1,7 +1,8 @@
 """How honest are the plans to an adjacency brief, and what shape has their circulation? (docs/M50.md)
 
 Every engine answers the same planted briefs (`planted.plant_c`): an answer is known to exist. Usage, from the repository root:
-    python bench/honesty.py out/honesty.json volume,beam,cpsat,dual [seeds] [workers]"""
+    python bench/honesty.py out/honesty.json volume,rooms,beam,cpsat,dual [seeds: 3, or 6-8] [workers]
+`rooms` is the engine (`spacetope.rooms`), the other three are the generators on their own."""
 import json
 import sys
 import time
@@ -32,6 +33,17 @@ def one(job):
             row |= {"coherence": shape.coherence(b.brief, b.layout, 1000 * gather._clear(v))}
             row |= {"asked": len(v.contacts), "met": met, "ok": r["ok"], "bad": [k for k, c in r["checks"].items() if not c["passed"]],
                     "shape": shape.of_layout(b.brief, b.layout).get(0), "share": r["scores"]["circulation_share"], "options": 1, "plan": r}
+        elif eng == "rooms":
+            from spacetope import rooms
+            from spacetope.solve.grid import touches
+            rr = [c for c in brief.contacts if c[0][0] == c[1][0] == "r"]
+            found = rooms.options(brief, seed)
+            row |= {"asked": len(rr), "met": 0, "ok": bool(found) and all(p.ok for p in found), "options": len(found)}
+            if found:
+                p = found[0]
+                met = min(sum(max(touches(q.placement[a], q.placement[b], s)[0] for s in ("+x", "-x", "+y", "-y")) >= 1100 for a, b in rr) for q in found)
+                row |= {"met": met, "forms": ["/".join(q.forms.values()) for q in found], "by": [q.by for q in found], "shape": p.forms.get(0), "share": p.coherence["share"],
+                        "coherence": p.coherence, "plan": {n: [b.x, b.y, b.w, b.l] for n, b in p.placement.items()}}
         else:
             from spacetope.preverify import preverify
             from spacetope.solve.registry import GENERATORS
@@ -50,8 +62,9 @@ def one(job):
 
 def main():
     out, engines = Path(sys.argv[1]), sys.argv[2].split(",")
-    seeds, workers = int(sys.argv[3]) if len(sys.argv) > 3 else 1, int(sys.argv[4]) if len(sys.argv) > 4 else 6
-    jobs = [(e, sh, rho, s) for e in engines for s in range(seeds) for sh in SHAPES for rho in RHOS]
+    a, _, z = (sys.argv[3] if len(sys.argv) > 3 else "1").partition("-")
+    seeds, workers = range(int(a), int(z) + 1) if z else range(int(a)), int(sys.argv[4]) if len(sys.argv) > 4 else 6
+    jobs = [(e, sh, rho, s) for e in engines for s in seeds for sh in SHAPES for rho in RHOS]
     rows = []
     with ProcessPoolExecutor(workers) as pool:
         for f in as_completed([pool.submit(one, j) for j in jobs]):

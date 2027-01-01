@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import os
 import threading
 import time
 import uuid
@@ -22,8 +23,8 @@ from spacetope.circulation import BriefInvalid, prepare
 from spacetope.io.brep import save as save_brep
 from spacetope.io.glb import cell_catalogue, to_yup, write_glb
 from spacetope.io.graph import graph_payload, save_graph
-from spacetope.pipeline import Option, generate, rank
-from spacetope.solve.registry import CAPABILITIES, GENERATORS, unsupported_reason
+from spacetope.pipeline import Option, generate, generate_forms, rank
+from spacetope.solve.registry import CHOICES, GENERATORS, unsupported_reason
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "out" / "api"
@@ -35,6 +36,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 app.mount("/static", StaticFiles(directory=str(OUT)), name="static")
 
 BRIEFS: dict[str, Brief] = {}
+WRITTEN: dict[str, Brief] = {}      # the same briefs before expansion, for the generator `forms`
 JOBS: dict[str, dict[str, Any]] = {}
 MAX_BRIEFS = 1000   # the canvas posts a brief with wishes while it is being written, so the oldest ones go
 _lock = threading.Lock()
@@ -75,6 +77,8 @@ def _option_summary(job_id: str, i: int, o: Option, topology_class: int | None =
          "signature": [list(s) for s in o.signature],
          "placement": {n: b.to_dict() for n, b in o.placement.items()}, "verify": o.report.to_dict(),
          "generator": o.generator, "seed": o.seed}
+    if "forms" in o.analysis and o.realised is not None:    # its own corridor pieces, so its own contacts (M50 C)
+        d["contacts"] = [list(c) for c in o.realised.brief.contacts]
     if o.ok:
         d["glb_url"] = f"/static/{job_id}/option_{i:02d}.glb"
         d["doors"] = len(o.realised.doors) if o.realised is not None else 0
@@ -85,14 +89,17 @@ def _run_job(job_id: str) -> None:
     job = JOBS[job_id]
     try:
         brief = BRIEFS[job["brief_id"]]
-        gen = GENERATORS[job["generator"]]
-        options, t_gen, t_real = generate(gen, brief, job["seed"], job["params"], job["generator"])
-        ranked = rank(options)
+        forms = job["generator"] == "forms"
+        if forms:                            # the brief as written, before its one corridor was made: every form makes its own
+            ranked, t_gen, t_real = generate_forms(WRITTEN[job["brief_id"]], job["seed"], workers=max(1, (os.cpu_count() or 2) - 2), **(job["params"] or {}))
+        else:
+            options, t_gen, t_real = generate(GENERATORS[job["generator"]], brief, job["seed"], job["params"], job["generator"])
+            ranked = rank(options)
         out_dir = OUT / job_id
         results = []
         # PLAN M9: which options are the same plan up to symmetry and swaps of identical rooms
         from spacetope.placement import topology_classes
-        ok_idx = [i for i, o in enumerate(ranked) if o.ok and o.realised is not None]
+        ok_idx = [i for i, o in enumerate(ranked) if o.ok and o.realised is not None and not forms]
         classes = dict(zip(ok_idx, topology_classes(ranked[ok_idx[0]].realised.brief, [ranked[i].placement for i in ok_idx]))) if ok_idx else {}
         for i, o in enumerate(ranked):
             entry = {"option": o, "summary": _option_summary(job_id, i, o, classes.get(i))}
@@ -111,7 +118,7 @@ def _run_job(job_id: str) -> None:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "generators": list(GENERATORS), "capabilities": CAPABILITIES}
+    return {"ok": True, "generators": list(CHOICES), "capabilities": CHOICES}
 
 
 @app.get("/api/fixtures")
@@ -160,11 +167,12 @@ def post_brief(body: dict) -> dict:
     except BriefInvalid as e:
         raise HTTPException(422, {"message": "invalid brief", "problems": _where(b, e.problems)})
     warnings = _where(b, warn)
-    b = ready
+    b, written = ready, b
     bid = uuid.uuid4().hex[:12]
     with _lock:
-        BRIEFS[bid] = b
+        BRIEFS[bid], WRITTEN[bid] = b, written
         while len(BRIEFS) > MAX_BRIEFS:
+            WRITTEN.pop(next(iter(BRIEFS)))
             BRIEFS.pop(next(iter(BRIEFS)))
     return {"brief_id": bid, "brief": b.to_dict(), "compact": body, "warnings": warnings}
 
@@ -180,8 +188,8 @@ def get_brief(brief_id: str) -> dict:
 async def post_generate(req: GenerateRequest) -> dict:
     if req.brief_id not in BRIEFS:
         raise HTTPException(404, "unknown brief")
-    if req.generator not in GENERATORS:
-        raise HTTPException(422, f"unknown generator {req.generator}; choose from {list(GENERATORS)}")
+    if req.generator not in CHOICES:
+        raise HTTPException(422, f"unknown generator {req.generator}; choose from {list(CHOICES)}")
     reason = unsupported_reason(req.generator, BRIEFS[req.brief_id])
     if reason:
         raise HTTPException(422, {"message": reason, "problems": [{"code": "generator", "message": reason, "severity": "error"}]})

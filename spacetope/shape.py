@@ -89,6 +89,33 @@ def shape(floor, built=None) -> str:
     return {1: "L", 2: "U"}.get(bends, "winding")
 
 
+UNLIKE = 0.15           # two plans of one form are two options when this share of what touches what differs
+
+
+def pick(found: list, name, pairs, k: int) -> list:
+    """Up to `k` of `found`, which comes best first: the best of every form, then the next of every form that is really another plan.
+    `name(x)`: its form. `pairs(x)`: what touches what in it."""
+    by: dict = {}
+    for x in found:
+        by.setdefault(name(x), []).append(x)
+    out: list = []
+    seen: dict = {}
+    while by and len(out) < k:
+        for form in list(by):
+            while by[form]:
+                x = by[form].pop(0)
+                p = pairs(x)
+                if all(len(p ^ q) >= UNLIKE * len(p | q) for q in seen.get(form, [])):
+                    seen.setdefault(form, []).append(p)
+                    out.append(x)
+                    break
+            if not by[form]:
+                del by[form]
+            if len(out) == k:
+                break
+    return out
+
+
 def of_layout(brief, layout) -> dict[int, str]:
     """The shape on every storey of a layout."""
     H = min(q.z1 - q.z0 for q in layout.values())

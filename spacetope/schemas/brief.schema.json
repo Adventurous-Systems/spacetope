@@ -397,6 +397,11 @@
    "maximum": 4,
    "description": "how many ways of growing the beam tries, its own first"
   },
+  "contact_wall": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "metres of wall two spaces with a named contact share at least; any width when absent"
+  },
   "walls": {
    "enum": [
     "square",

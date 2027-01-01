@@ -24,9 +24,10 @@ def _normalise_all(placement: dict[str, Box]) -> dict[str, Box]:
 def beam_multilevel(brief: Brief, params: BeamParams | None = None, seed: int = 0,
                     base_options: int = 4, per_level: int = 2, scorer=None, batch_scorer=None,
                     trace: list | None = None, derivations: list | None = None,
-                    grow: str | None = None) -> list[dict[str, Box]]:
+                    grow: str | None = None, ways: dict[str, Box] | None = None) -> list[dict[str, Box]]:
     """`derivations`, when a list, receives one entry per returned option (M18): one move list per level, the
-    cores copied from the level below recorded as fixed, not as moves (`beam.derivation_entry`)."""
+    cores copied from the level below recorded as fixed, not as moves (`beam.derivation_entry`).
+    `ways`: corridors that stand already, on any level (M50 C); they are fixed too, and the rest is placed on them."""
     p = params or BeamParams()
     grow = grow or brief.grow or "corridor"
     n_levels = brief.levels or 1
@@ -38,13 +39,15 @@ def beam_multilevel(brief: Brief, params: BeamParams | None = None, seed: int = 
     by_level = {k: [s for s in brief.spaces if not s.is_shaft and levels[s.name] == k] for k in range(n_levels)}
     for sh in shaft_list:
         by_level[sh.serves[0]].append(sh)  # a shaft is placed with its first served level
+    laid = {k: {n: b for n, b in (ways or {}).items() if b.z == k * H} for k in range(n_levels)}
+    by_level = {k: [s for s in v if s.name not in laid[k]] for k, v in by_level.items()}
     if n_levels == 1:
-        return beam_search(brief, p, seed, envelope=env, height=H, scorer=scorer, batch_scorer=batch_scorer, trace=trace,
+        return beam_search(brief, p, seed, spaces=by_level[0] if ways else None, fixed=laid[0] or None, envelope=env, height=H, scorer=scorer, batch_scorer=batch_scorer, trace=trace,
                            derivations=derivations, grow=grow)
 
     want = derivations is not None
     d0: list = []
-    base = beam_search(brief, p, seed, spaces=by_level[0], envelope=env, height=H, z0=0,
+    base = beam_search(brief, p, seed, spaces=by_level[0], fixed=laid[0] or None, envelope=env, height=H, z0=0,
                        normalise_output=False, redim=False, scorer=scorer, batch_scorer=batch_scorer, trace=trace,
                        derivations=d0 if want else None, grow=grow)
     combos: list[dict[str, Box]] = []
@@ -57,7 +60,7 @@ def beam_multilevel(brief: Brief, params: BeamParams | None = None, seed: int = 
             for partial in partials:
                 lower = [b for b in partial.values() if b.z <= (k - 1) * H < b.z1]
                 fixed: dict[str, Box] = {sh.name: partial[sh.name] for sh in shaft_list
-                                         if sh.serves[0] < k <= sh.serves[1] and sh.name in partial}
+                                         if sh.serves[0] < k <= sh.serves[1] and sh.name in partial} | laid[k]
                 for stack in stacks:
                     # member on level k inherits the footprint of the member on level k-1
                     prev = [m for m in stack if levels[m] == k - 1 and m in partial]

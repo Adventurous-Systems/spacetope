@@ -134,6 +134,23 @@ def generate(gen, brief: Brief, seed: int = 0, params: dict | None = None, name:
     return options, t_gen, t_real
 
 
+def generate_forms(brief: Brief, seed: int = 0, k: int = 6, workers: int = 1, **kw) -> tuple[list[Option], float, float]:
+    """Several plans with different forms of circulation (`rooms.options`, M50 C), each built and verified with its own corridor pieces, in the order
+    found: the most coherent of every form first. `rank` is not for them: it would put the forms it likes together. Options, seconds to find, seconds to build."""
+    from . import rooms
+    t0 = time.perf_counter()
+    plans = rooms.options(brief, seed, k, workers=workers, **kw)
+    t1 = time.perf_counter()
+    out = []
+    for p in plans:
+        pl, rec = orient.best(p.brief, p.placement) if orient.wants_facade(p.brief) else (p.placement, None)
+        o = evaluate_placements(p.brief, [pl], p.by, seed)[0]
+        o.analysis |= {"forms": {str(k): f for k, f in p.forms.items()}, "coherence": p.coherence, **({"orientation": rec} if rec else {})}
+        o.growth = {"access": p.brief.access}
+        out.append(o)
+    return out, t1 - t0, time.perf_counter() - t1
+
+
 def summarise(brief: Brief, options: list[Option], t_gen: float, t_real: float) -> dict:
     """One scoreboard row from options already built."""
     ok = [o for o in options if o.ok]

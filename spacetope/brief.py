@@ -164,6 +164,7 @@ class Brief:
     no_doors: list[tuple[str, str]] = field(default_factory=list)  # contacts marked {door: false} (M30)
     grow: str | None = None  # how the beam grows the plan: corridor (default) | hub | core | coalesce (M30) | network (M31)
     order_variants: int = 1  # how many growing orders the beam tries, its own first (M30)
+    contact_wall: float | None = None  # metres of wall two spaces with a named contact share at least; None: any wall counts (M50 C)
 
     def __post_init__(self) -> None:
         names = [s.name for s in self.spaces]
@@ -180,6 +181,10 @@ class Brief:
             self.level_height = round(float(self.level_height), 3)
             if self.level_height <= 0:
                 raise BriefError("level_height must be positive")
+        if self.contact_wall is not None:
+            self.contact_wall = round(float(self.contact_wall), 3)
+            if self.contact_wall <= 0:
+                raise BriefError("contact_wall must be positive")
         if any(s.is_tall for s in self.spaces):
             self.spaces = [self._tall(s) if s.is_tall else s for s in self.spaces]
         known = set(names) | (set() if self.expanded else set(generated_names(self)))
@@ -231,6 +236,16 @@ class Brief:
     def required_pairs(self) -> set[frozenset[str]]:
         return {frozenset(p) for p in self.contacts}
 
+    def wall_need_mm(self, a: str, b: str) -> int:
+        """Wall a named contact asks for under `contact_wall`; 0 for other pairs. Read for every pair a search tries, so kept on the brief."""
+        if self.contact_wall is None:
+            return 0
+        key = (id(self.contacts), len(self.contacts))
+        got = self.__dict__.get("_named")
+        if got is None or got[0] != key:
+            got = self.__dict__["_named"] = (key, self.required_pairs())
+        return to_mm(self.contact_wall) if frozenset((a, b)) in got[1] else 0
+
     def marked_door_pairs(self) -> set[frozenset[str]]:
         return {frozenset(p) for p in self.door_pairs}
 
@@ -281,7 +296,8 @@ class Brief:
                    groups=[dict(g) if isinstance(g, dict) else g for g in (d.get("groups") or [])],
                    walls=str(d.get("walls") or "square"),
                    sets=[dict(g) if isinstance(g, dict) else g for g in (d.get("sets") or [])],
-                   no_doors=no_doors, grow=d.get("grow"), order_variants=d.get("order_variants", 1))
+                   no_doors=no_doors, grow=d.get("grow"), order_variants=d.get("order_variants", 1),
+                   contact_wall=d.get("contact_wall"))
 
     @classmethod
     def from_path(cls, path: str | Path) -> "Brief":
@@ -325,6 +341,8 @@ class Brief:
             d["grow"] = self.grow
         if self.order_variants != 1:
             d["order_variants"] = self.order_variants
+        if self.contact_wall is not None:
+            d["contact_wall"] = self.contact_wall
         return d
 
     def to_yaml(self) -> str:

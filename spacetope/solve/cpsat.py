@@ -23,7 +23,7 @@ from ..doors import LEGACY_DOOR_MM, required_overlap_mm
 from ..levels import assign_levels, core_stacks, envelope_mm, level_height_mm
 from ..placement import assembly_from_placement
 from ..units import to_mm
-from .grid import Box
+from .grid import Box, touches
 
 HSIDES = ("+x", "-x", "+y", "-y")
 PURSUED_KINDS = ("touch", "apart", "stack", "near", "exterior", "facade")   # the affinity kinds the model builds (M42)
@@ -57,6 +57,8 @@ class CpsatParams:
     # the running count of Boolean literals plus its estimated cost stays under this. school_three_levels (9 hard apart
     # pairs, 12 wet rooms with cluster/stack rules) builds 187 affinity literals, so 1 500 leaves about 8x headroom.
     affinity_literals_max: int = 1500
+    ways_meet: bool = False         # corridors that meet run on different axes, the others keep apart (M50 C; as in `BeamParams`)
+    first_only: bool = False        # each solve stops at its first plan: many quick plans for a caller that ranks them itself (M50 C)
 
 
 @dataclass
@@ -461,9 +463,35 @@ def _coverage_bound(m: cp_model.CpModel, V: dict[str, _Vars], most: dict[str, in
     m.Add(sum(parts) <= limit)
 
 
+def _ways_meet(m: cp_model.CpModel, brief: Brief, V: dict[str, _Vars], can_touch) -> None:
+    """Two corridors that meet turn a corner: with a wall the width of a corridor between them (`required_overlap_mm`) and on different axes, one ends
+    on the side of the other. Two that the brief does not join do not share a wall: side by side they are one wide corridor."""
+    joined = {frozenset(c) for c in brief.contacts}
+    halls = [s.name for s in brief.spaces if s.program == "corridor"]
+    along: dict[str, object] = {}
+    for n in halls:                                     # does it run along y?
+        along[n] = m.NewBoolVar(f"wy_{n}")
+        m.Add(V[n].l >= V[n].w).OnlyEnforceIf(along[n]); m.Add(V[n].w >= V[n].l).OnlyEnforceIf(along[n].Not())
+    for i, a in enumerate(halls):
+        for b in halls[i + 1:]:
+            if not can_touch(a, b):
+                continue
+            if frozenset((a, b)) in joined:
+                m.Add(along[a] + along[b] == 1)
+                continue
+            A, B = V[a], V[b]
+            away = []
+            for k, (lo, hi) in enumerate(((A.x1, B.x), (B.x1, A.x), (A.y1, B.y), (B.y1, A.y))):
+                lit = m.NewBoolVar(f"wa_{a}_{b}_{k}")
+                m.Add(lo + 1 <= hi).OnlyEnforceIf(lit)
+                away.append(lit)
+            m.AddBoolOr(away)
+
+
 def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
-                hint: dict[str, Box] | None = None) -> CpsatResult:
-    """`hint`: a feasible placement (e.g. from the beam) used as a CP-SAT solution hint (warm start)."""
+                hint: dict[str, Box] | None = None, ways: dict[str, Box] | None = None) -> CpsatResult:
+    """`hint`: a feasible placement (e.g. from the beam) used as a CP-SAT solution hint (warm start).
+    `ways`: corridors already laid (M50 C). Which way each runs and on which side of which other it ends is kept; where along it is free."""
     p = params or CpsatParams()
     t_start = time.perf_counter()
     levels = assign_levels(brief, seed)
@@ -515,22 +543,36 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         m.Add(sum(lits) <= 1)
         required_lits.extend(lits)
         lits_by_pair[frozenset((a, b))] = lits
+    if p.ways_meet:
+        _ways_meet(m, brief, V, can_touch)
+    for n, b in (ways or {}).items():
+        if brief.space(n).w != brief.space(n).l:
+            m.Add(V[n].rot == int((b.w >= b.l) != (brief.space(n).w >= brief.space(n).l)))
+        for o, c in ways.items():
+            lits = lits_by_pair.get(frozenset((n, o)))
+            if n < o and lits:
+                a, z = next((x, y) for x, y in brief.contacts if {x, y} == {n, o})
+                side = max(HSIDES, key=lambda s: touches(ways[a], ways[z], s)[0])
+                m.Add(lits[HSIDES.index(side)] == 1)
     # access: every room reaches some circulation space on its level through a door
     # circulation briefs: a room's door opens onto a corridor (rule D8); legacy briefs: any circulation space
     circ = [s for s in brief.spaces if (s.program == "corridor" if brief.circulation else s.is_circulation)]
+    # a brief that says room by room which corridor it stands on leaves the others to be reached through a neighbour: they only have to share a
+    # door's width of wall with something. Asking a corridor of them too made briefs with a known answer infeasible (M50 C)
+    named = {n for c in brief.contacts for n in c if any(brief.space(x).is_circulation for x in c)} if p.ways_meet and not brief.circulation else None
     if circ:
         for r in brief.spaces:
             if r.program != "room":
                 continue
             opts = []
-            for c in circ:
+            for c in (circ if named is None or r.name in named else [s for s in brief.spaces if s.name != r.name]):
                 if not on_level(c.name, span(r.name)[0]):      # a tall room is entered from its lowest level (M43)
                     continue
                 key = frozenset((r.name, c.name))
                 if key in lits_by_pair:
                     opts.extend(lits_by_pair[key])
                 else:
-                    need = required_overlap_mm(brief, r.name, c.name, p.door_mm)
+                    need = max(required_overlap_mm(brief, r.name, c.name, p.door_mm), 1 if named is None else p.door_mm)
                     opts.extend(_touch_literal(m, V[r.name], V[c.name], side, need, f"acc_{r.name}_{c.name}_{side}") for side in HSIDES)
             if opts:
                 m.AddBoolOr(opts)
@@ -686,7 +728,7 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         if remaining <= 0:
             break
         solver = new_solver(min(p.per_solve_max, max(p.per_solve_min, remaining / max(1, p.k - i))), i)
-        st = solver.Solve(m)
+        st = solver.Solve(m, _StopAtFirst()) if p.first_only else solver.Solve(m)
         det_used += solver.ResponseProto().deterministic_time
         status_name = solver.StatusName(st)
         if st == cp_model.UNKNOWN and not placements:

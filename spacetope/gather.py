@@ -37,7 +37,6 @@ STARTS = 12             # searches at most
 FORMS = ("straight", "L", "U", "T", "cross", "tree", "ring")       # what `circulation: {form: ...}` may ask
 FAMILY = (None, "straight", "L", "T", "tree", "ring", "U")      # what `options` looks for when the brief leaves the form open
 TRIES = 4               # searches for each of them
-UNLIKE = 0.15           # two plans of one form are two options when this share of their contacts differs
 
 
 @dataclass
@@ -156,11 +155,12 @@ def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Sta
     moves = steps * sum(sum(g) for g in start.lat.ground)
     p = _pt.search(brief, sets, start, 1000 * seed + i, moves)
     spec = door_spec(brief)
-    door = 1000 * (spec["room"]["w"] + 2 * spec["jamb"]) + 20
+    spare = 20 if f else 10             # two walls rounded to a centimetre come at most one nearer; on a slanted site the board bends too
+    door = 1000 * (spec["room"]["w"] + 2 * spec["jamb"]) + spare
     clear = 1000 * _clear(brief)
     width = [0.0] * p.N
     for r in p.rooms:
-        width[p.ids[r.name]] = 1000 * r.width + 20
+        width[p.ids[r.name]] = 1000 * r.width + spare
     need = [(p.ids[a], p.ids[b]) for a, b in brief.contacts if a in p.ids and b in p.ids]
     for t in p.terms:                   # what the plan has, the walls keep: doors, the way in, a wall for a window
         if t.owed == 0 and t.how in ("side", "dir"):
@@ -268,24 +268,7 @@ def options(brief: Brief, seed: int = 0, k: int = 6, steps: int = STEPS, tries: 
     passed = [b for key, b in good if key[:2] == (0, 0)]
     if not passed:
         return [good[0][1]]
-    by: dict = {}
-    for b in passed:
-        by.setdefault(tuple(forms_of(b).values()), []).append(b)
-    out: list = []
-    seen: dict = {}
-    while by and len(out) < k:                  # the best of every form, then the next of every form that is really another plan
-        for name in list(by):
-            while by[name]:
-                b = by[name].pop(0)
-                pairs = _layout.Table(b.layout, conformed=True).pairs()
-                if all(len(pairs ^ q) >= UNLIKE * len(pairs | q) for q in seen.get(name, [])):
-                    seen.setdefault(name, []).append(pairs)
-                    out.append(b)
-                    break
-            if not by[name]:
-                del by[name]
-            if len(out) == k:
-                break
+    out = _shape.pick(passed, lambda b: tuple(forms_of(b).values()), lambda b: _layout.Table(b.layout, conformed=True).pairs(), k)
     for b in out:
         b.warnings = [p for p in problems if p.severity != "error"]
     return out
