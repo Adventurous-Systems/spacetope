@@ -6,7 +6,7 @@ from .brief import MIN_HEIGHT_MM, Brief
 from .coverage import coverage_check
 from .levels import level_height_mm
 from .placement import Placement, overlaps
-from .solve.grid import contact_area
+from .solve.grid import contact_area, touches
 
 SIDES = ("+x", "-x", "+y", "-y", "ceiling", "floor")
 
@@ -51,16 +51,26 @@ def check_affinities(brief: Brief, placement: Placement, show: int = 3) -> tuple
 
 def check_required_contacts(brief: Brief, placement: Placement) -> tuple[bool, str]:
     """Every pair the brief requires shares a face on the boxes, any side. The `contacts` check in
-    `verify` tests that the kernel built what was placed; this one tests the brief."""
+    `verify` tests that the kernel built what was placed; this one tests the brief. With `contact_wall` a shared wall counts
+    when it is as long as the search had to make it: a door's width, a corridor's for two corridors."""
     required = brief.required_pairs()
-    missing = []
-    for pair in sorted(required, key=sorted):
-        a, b = sorted(pair)
-        if a not in placement or b not in placement or \
-                not any(contact_area(placement[a], placement[b], s) > 0 for s in SIDES):
-            missing.append(f"{a}-{b}")
+    missing = missing_contacts(brief, placement)
     detail = f"{len(required)} required pairs touch" if not missing else "missing: " + ", ".join(missing[:6])
     return (not missing, detail)
+
+
+def missing_contacts(brief: Brief, placement: Placement) -> list[str]:
+    return [f"{a}-{b}" for a, b in sorted(sorted(p) for p in brief.required_pairs())
+            if a not in placement or b not in placement or not _meet(brief, a, b, placement)]
+
+
+def _meet(brief: Brief, a: str, b: str, placement: Placement) -> bool:
+    if brief.contact_wall is None:
+        return any(contact_area(placement[a], placement[b], s) > 0 for s in SIDES)
+    from .doors import required_overlap_mm
+    need = required_overlap_mm(brief, a, b)
+    return (any(touches(placement[a], placement[b], s)[0] >= need for s in SIDES[:4])
+            or any(contact_area(placement[a], placement[b], s) > 0 for s in SIDES[4:]))
 
 
 def check_bands(brief: Brief, placement: Placement) -> tuple[bool, str]:

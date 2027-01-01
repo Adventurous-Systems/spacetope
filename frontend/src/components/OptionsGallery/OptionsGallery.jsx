@@ -106,10 +106,10 @@ export default function OptionsGallery({ onOpened }) {
   const wishSort = useAppStore((s) => s.wishSort);
   const options = wishSort ? [...rawOptions].sort((a, b) => rank(b, wishSort) - rank(a, wishSort)) : rawOptions;
   const expanded = useAppStore((s) => s.expanded);
-  const required = (expanded?.contacts || []).map((c) => [c[0], c[1]].sort().join('|'));
   const unmet = (o) => {
     const have = new Set(o.signature.map((sg) => [sg[0], sg[2]].sort().join('|')));
-    return required.filter((r) => !have.has(r));
+    const required = o.contacts || expanded?.contacts || [];   // an option of `forms` has its own corridor pieces
+    return required.map((c) => [c[0], c[1]].sort().join('|')).filter((r) => !have.has(r));
   };
   const current = useAppStore((s) => s.current);
   const viewOption = useAppStore((s) => s.viewOption);
@@ -138,6 +138,11 @@ export default function OptionsGallery({ onOpened }) {
               {o.signature.length} contacts{o.doors ? ` · ${o.doors} doors` : ''}
             </span>
           </div>
+          {o.ok && o.analysis?.forms && (
+            <div className="card__analysis" data-testid="option-form">
+              circulation: {[...new Set(Object.values(o.analysis.forms))].join(', ') || 'rooms only'} · {Math.round(100 * o.analysis.coherence.share)} % of the floor
+            </div>
+          )}
           {o.ok && METRICS.map((m) => <Bar key={m} metric={m} value={o.scores[m]} />)}
           {o.ok && o.analysis && o.analysis.affinity && <Affinity aff={o.analysis.affinity} orientation={o.analysis.orientation} open={o.index === current} />}
           {o.ok && o.analysis && o.analysis.busiest && (

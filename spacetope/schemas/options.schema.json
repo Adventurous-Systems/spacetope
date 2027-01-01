@@ -26,7 +26,8 @@
     "beam",
     "cpsat",
     "treemap",
-    "dual"
+    "dual",
+    "forms"
    ]
   },
   "seed": {

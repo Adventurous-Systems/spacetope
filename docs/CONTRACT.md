@@ -58,7 +58,15 @@ the number stays. `site.boundary` and `site.setback`, which only that command re
 
 `sets` in a brief (2026-12-30) is additive in the same way as `groups`: read by `spacetope volume`, refused by `generate` with a sentence.
 
-`circulation: {form: ...}` in a brief (2026-12-31) is additive: `spacetope volume` reads it; `generate` lays the brief out as before and warns that the form is not read yet.
+`circulation: {form: ...}` in a brief (2026-12-31) is additive: `spacetope volume` and `generate --generator forms` read it; the other generators lay the brief out as before and say so in a
+warning.
+
+`generate --generator forms` (2027-01-01) is additive: options whose circulation differs. Every option has corridor pieces of its own, so read its own `option_NN.brief.json`, not that of
+another option. An option's `generator` is the one that placed its rooms, `beam` or `cpsat`; `analysis.forms` names the form on each level and `analysis.coherence` how it was ranked. The
+order is the most coherent of every form first, then others.
+
+`contact_wall: 1.1` in a brief (2027-01-01) is additive: two spaces with a named contact share at least that much wall, in metres, or a floor. Without it a shared face of any width
+counts, as before. `forms` sets it to a door and its two jambs when the brief does not.
 
 `walls: follow` in a brief (2026-12-31) is additive: only `spacetope volume` reads it.
 

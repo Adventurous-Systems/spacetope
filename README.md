@@ -132,6 +132,7 @@ OBJ + JSON, Plotly HTML, and topologicpy's TPY archive, which keeps the cell dat
 | `beam` | Any brief first; multi-level buildings with stairs and lifts; fast. Builds the building attachment by attachment, a wall against a wall, keeping the best partial layouts. | Guaranteeing a soft wish (it is steered towards and scored, not enforced). |
 | `cpsat` | Rich room-to-room wishes, chained corridors, and proving a brief is impossible. An exact constraint model on OR-Tools CP-SAT. | Short time budgets on very large single levels. Not seed-deterministic. |
 | `dual` | Listing genuinely different plan topologies for a rich adjacency wish list (rectangular duals). | Multi-level briefs; briefs whose rooms cannot tile within tolerance. It reports the tolerance that would work. |
+| `forms` | Several plans whose circulation differs: straight, L, T, tree, ring, U. Runs `beam`, and `cpsat` where that misses a few walls. | A quick answer: 10 to 35 s for a storey of a dozen rooms. |
 | `treemap` | A sub-second baseline and a starting point for the others. | Wishes, tolerance bands, more than one level. |
 
 ## Getting started
@@ -387,6 +388,9 @@ stays unbuilt. A site with a courtyard or more than 16 corners is built square, 
 `spacetope volume fixtures/sets/overlap.yaml --options 6 --svg plans.svg --build` looks for buildings whose circulation is straight, an L, a T, a U, a tree or a ring, and gives the most
 coherent of each. Only plans that keep every contact and pass every check are offered. `--form tree`, or `circulation: {form: tree}` in the brief, asks for one form. On the canvas:
 **find options**, and the list **circulation**. A path the brief draws is let go. `docs/M50.md`.
+
+The engine of boxes does the same: `spacetope generate fixtures/clinic.yaml --generator forms --options 6 --out out/clinic --save`, or the generator `forms` on the canvas. A brief that names
+its corridors keeps them. Every option has corridor pieces of its own, and so its own brief.
 
 ### Editing a plan by hand
 

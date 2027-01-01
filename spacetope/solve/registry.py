@@ -27,6 +27,10 @@ CAPABILITIES = {
 }
 
 
+# What a user can choose: the generators, and the engine that runs the beam and cpsat for several forms of circulation (M50 C, `pipeline.generate_forms`).
+CHOICES = {**CAPABILITIES, "forms": {"multi_level": True}}
+
+
 def unsupported_reason(name: str, brief) -> str | None:
     caps = CAPABILITIES.get(name)
     if caps and not caps["multi_level"] and (brief.levels or 1) > 1:

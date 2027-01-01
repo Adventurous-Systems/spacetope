@@ -110,10 +110,16 @@ def corridor_opening_mm(brief: Brief, a: str, b: str) -> int:
 
 def required_overlap_mm(brief: Brief, a: str, b: str, legacy_door_mm: int = LEGACY_DOOR_MM) -> int:
     """Shared wall a pair must have when it touches: the corridor width for two segments of one spine, door width
-    + 2 jambs for door pairs, 1 mm otherwise."""
+    + 2 jambs for door pairs, what the brief asks of a named contact (`contact_wall`), 1 mm otherwise."""
     opening = corridor_opening_mm(brief, a, b)
     if opening:
         return opening
+    if asked := brief.wall_need_mm(a, b):
+        return max(asked, _door_overlap_mm(brief, a, b, legacy_door_mm))
+    return _door_overlap_mm(brief, a, b, legacy_door_mm)
+
+
+def _door_overlap_mm(brief: Brief, a: str, b: str, legacy_door_mm: int) -> int:
     if not brief.circulation:
         sa, sb = brief.space(a), brief.space(b)
         legacy = (sa.program == "room" and sb.is_circulation) or (sb.program == "room" and sa.is_circulation)

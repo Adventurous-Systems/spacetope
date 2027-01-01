@@ -108,7 +108,7 @@ def _generate_params(args) -> dict | None:
     """--params with --options and --deterministic folded in; a value written in --params wins."""
     params = _params(args.params)
     extra: dict = {}
-    if args.options and args.generator != "treemap":           # treemap makes one option and has no `k`
+    if args.options and args.generator not in ("treemap", "forms"):    # treemap makes one option and has no `k`; forms is asked for N
         extra["k"] = max(DEFAULT_K, args.options)              # never a smaller search: N options are the best N of it
     if args.deterministic and args.generator == "cpsat":       # the others are deterministic as they are
         extra.update(deterministic=True, workers=1)
@@ -134,24 +134,30 @@ def cmd_generate(args) -> int:
     """Generate, verify, score and rank options; write a JSON index plus optional HTML/BREP per option."""
     from functools import partial
     from pathlib import Path
-    from .pipeline import generate, rank
+    import os
+    from .pipeline import generate, generate_forms, rank
     from .solve.registry import GENERATORS
     from .circulation import BriefInvalid
     from .solve.registry import GeneratorUnsupported
     from . import kernel
     brief = _load(args.brief)
+    if args.generator == "forms":           # as written: every form makes its own corridors
+        brief = _load(args.brief, prepared=False)
     params = _generate_params(args)
     info: dict = {}
-    gen = GENERATORS[args.generator]
+    gen = GENERATORS.get(args.generator)
     if args.generator == "cpsat":
         gen = partial(gen, info=info)
     try:
-        options, t_gen, t_real = generate(gen, brief, args.seed, params, args.generator)
+        if args.generator == "forms":       # several forms of circulation, the most coherent of each first (M50 C)
+            options, t_gen, t_real = generate_forms(brief, args.seed, args.options or 6, max(1, (os.cpu_count() or 2) - 2), **(params or {}))
+        else:
+            options, t_gen, t_real = generate(gen, brief, args.seed, params, args.generator)
     except BriefInvalid as e:
         raise _invalid(e.problems) from e
     except GeneratorUnsupported as e:
         raise ContractError("unsupported", [str(e)]) from e
-    ranked = rank(options)[:args.options]
+    ranked = options if args.generator == "forms" else rank(options)[:args.options]
     out_dir = Path(args.out) if args.out else None
     index = {"contract": CONTRACT, "brief": brief.name, "generator": args.generator, "seed": args.seed, "t_gen": round(t_gen, 3),
              "t_realise": round(t_real, 3), "kernel": kernel.active(), "options": []}
@@ -174,7 +180,7 @@ def cmd_generate(args) -> int:
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "options.json").write_text(text)
-    summary = [{k: e[k] for k in ("rank", "ok", "scores")} for e in index["options"]]
+    summary = [{k: e[k] for k in ("rank", "ok", "scores")} | ({"forms": e["analysis"]["forms"]} if "forms" in e["analysis"] else {}) for e in index["options"]]
     result = {"contract": CONTRACT, "brief": brief.name, "generator": args.generator, "seed": args.seed, "t_gen": index["t_gen"],
               "t_realise": index["t_realise"], "options": summary, "out": str(out_dir) if out_dir else None}
     if any(o.ok for o in options):
@@ -510,7 +516,8 @@ def main(argv=None) -> int:
     af.set_defaults(fn=cmd_affinity)
     g = sub.add_parser("generate", help="generate, verify, score and rank options for a brief")
     g.add_argument("brief")
-    g.add_argument("--generator", default="beam", choices=["beam", "cpsat", "treemap", "dual"])
+    g.add_argument("--generator", default="beam", choices=["beam", "cpsat", "treemap", "dual", "forms"],
+                   help="forms: several plans whose circulation differs, straight, L, T, tree, ring, U, or only the one in circulation.form")
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--params", help="JSON dict of generator params, e.g. '{\"k\": 4}'")
     g.add_argument("--options", type=_positive, metavar="N", help="return at most N options, the best first (default: all the generator makes)")

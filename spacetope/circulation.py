@@ -214,7 +214,7 @@ def validate_growth(brief: Brief) -> list[Problem]:
     if brief.grow is not None and brief.grow not in GROW:
         problems.append(Problem("grow", f"grow must be one of {', '.join(GROW)}, got {brief.grow!r}"))
     if circ.get("form"):
-        problems.append(Problem("form", f"circulation.form ({circ['form']}) is read by volume only; here the brief is laid out without it", "warning"))
+        problems.append(Problem("form", f"circulation.form ({circ['form']}) is read by volume and by the generator forms; the other generators lay the brief out without it", "warning"))
     if brief.grow == "core" and not (circ.get("stairs") or circ.get("lifts") or any(s.is_vertical for s in brief.spaces)):
         problems.append(Problem("grow", "grow: core starts from a stair or a lift, and the brief has none"))
     v = brief.order_variants
@@ -335,7 +335,8 @@ def expand(brief: Brief) -> Brief:
     contacts += meets
     return Brief(name=brief.name, spaces=spaces, contacts=contacts, envelope=brief.envelope, levels=brief.levels,
                  level_height=H, circulation=circ, door_pairs=doors, affinities=brief.affinities, site=brief.site, paths=brief.paths,
-                 void=brief.void, expanded=True, no_doors=[*brief.no_doors, *closed], grow=grow, order_variants=brief.order_variants)
+                 void=brief.void, expanded=True, no_doors=[*brief.no_doors, *closed], grow=grow, order_variants=brief.order_variants,
+                 contact_wall=brief.contact_wall)
 
 
 # ----------------------------------------------------------------------------- validation (expanded brief)

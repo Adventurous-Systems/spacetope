@@ -246,6 +246,7 @@ export default function BriefEditor() {
           <div className="brief__row">
             <select value={generator} onChange={(e) => setGenerator(e.target.value)} data-testid="generator-select">
               <option value="beam">beam (fast)</option>
+              <option value="forms">forms (straight, L, T, tree, ring, U)</option>
               <option value="cpsat">cpsat (exact)</option>
               <option value="treemap" disabled={treemapBlocked}>treemap (baseline{treemapBlocked ? ', single level only' : ''})</option>
               <option value="dual" disabled={dualBlocked}>dual (all plan topologies{dualBlocked ? ', single level only' : ''})</option>
