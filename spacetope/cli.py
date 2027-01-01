@@ -331,8 +331,46 @@ def _volume_groups(brief, args) -> int:
 
 def _volume_sets(brief, args) -> int:
     """M49 J: sets of spaces. `--build` asks topologic for the maximal cells of every set, `--out` writes the rooms and the sets as solids."""
+    from dataclasses import replace
+
     from . import gather
+    if args.form:
+        brief = replace(gather.let_go(brief), circulation={**(gather.let_go(brief).circulation or {}), "form": args.form})
+    if args.options:
+        return _volume_options(brief, args)
     return _volume_report(args, lambda: (b := gather.build(brief, args.seed, workers=gather.BATCH), gather.describe(b)))
+
+
+def _volume_options(brief, args) -> int:
+    """M50: several buildings for one brief. `--svg` and `--out` write one set of files each, `--build` has topologic build every one."""
+    import os
+    from pathlib import Path
+
+    from . import gather, storeys
+    from .viz.plan import write_svg
+    try:
+        found = gather.options(brief, args.seed, args.options, workers=max(1, (os.cpu_count() or 2) - 2))
+    except storeys.VolumeInvalid as e:
+        raise _invalid(e.problems) from e
+    rows = []
+    for i, b in enumerate(found):
+        r = gather.describe(b)
+        row = {"option": i, "ok": r["ok"], "forms": r["forms"], "coherence": r["coherence"], "failed": {k: c["detail"] for k, c in r["checks"].items() if not c["passed"]}}
+        if args.svg:
+            p = Path(args.svg)
+            row["svg"] = str(write_svg([r], p.with_name(f"{p.stem}_{i:02d}{p.suffix or '.svg'}")))
+        if args.build or args.out:
+            from .cells import check_sets, save_solids, verify_layout
+            rep = verify_layout(b.brief, b.layout)
+            row["topologic"] = {"ok": rep.ok, "failed": {k: d for k, (p, d) in rep.checks.items() if not p}}
+            if rep.realised is not None:
+                ok, detail, solids = check_sets(b.brief, b.sets, rep.realised)
+                row["topologic"]["ok"] = rep.ok and ok
+                if args.out:
+                    row["written"] = save_solids(rep.realised, solids, f"{args.out}_{i:02d}", "sets")
+        rows.append(row)
+    emit({"brief": brief.name, "options": rows})
+    return 0
 
 
 def _volume_from(args) -> int:
@@ -396,7 +434,7 @@ def cmd_volume(args) -> int:
         from .sets import suggest
         emit({"sets": suggest(brief)})
         return 0
-    if brief.sets or args.kind == "sets":
+    if brief.sets or args.kind == "sets" or args.options or args.form:
         return _volume_sets(brief, args)
     if args.write:
         from pathlib import Path
@@ -512,6 +550,8 @@ def main(argv=None) -> int:
     vo.add_argument("--again", action="store_true", help="with --from: lay its spaces out again, beginning from where they stand")
     vo.add_argument("--kind", default="power", help="voronoi, power, slice, grid, hex, a comma list, or all; sets: read every tag as a set (a brief with sets always does)")
     vo.add_argument("--suggest", action="store_true", help="print the sets that contacts and affinities hint at, and stop")
+    vo.add_argument("--options", type=int, metavar="N", help="up to N different buildings, the most coherent of every form of circulation first; a drawn path is let go")
+    vo.add_argument("--form", choices=["straight", "L", "U", "T", "cross", "tree", "ring"], help="the form the circulation of every storey should have")
     vo.add_argument("--seed", type=int, default=0)
     vo.add_argument("--scales", help="JSON dict inflating rooms, e.g. '{\"gym\": 2}'")
     vo.add_argument("--svg", help="write plan drawings of the solves here")

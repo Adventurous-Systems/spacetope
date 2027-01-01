@@ -18,6 +18,7 @@ from . import affinity as _aff
 from . import layout as _layout
 from . import partition as _pt
 from . import sets as _sets
+from . import shape as _shape
 from . import storeys as _st
 from . import volume as _vol
 from .brief import Brief, Space
@@ -30,9 +31,13 @@ from .storeys import VolumeInvalid, storey_grounds
 from .units import to_mm
 
 CLEAR = 1.5             # m, the clear width of circulation when the brief gives none
-STEPS = 260             # moves for every unit of the void
+STEPS = 900             # moves for every unit of the void
 BATCH = 4               # searches at a time; the best is kept, and when it passes everything there is no other batch
 STARTS = 12             # searches at most
+FORMS = ("straight", "L", "U", "T", "cross", "tree", "ring")       # what `circulation: {form: ...}` may ask
+FAMILY = (None, "straight", "L", "T", "tree", "ring", "U")      # what `options` looks for when the brief leaves the form open
+TRIES = 4               # searches for each of them
+UNLIKE = 0.15           # two plans of one form are two options when this share of their contacts differs
 
 
 @dataclass
@@ -68,6 +73,10 @@ def _clear(brief: Brief) -> float:
     return float(c.get("w") or max((float(p.get("width", 0)) for p in brief.paths), default=0) or CLEAR)
 
 
+def form_of(brief: Brief) -> str | None:
+    return (brief.circulation or {}).get("form")
+
+
 def validate(brief: Brief) -> tuple[list, list[Problem]]:
     """(the sets, what is wrong or doubtful). Errors raise in `build`."""
     out = [] if brief.void else [Problem("void", "a brief of sets needs a void: the outline each storey may have at most")]
@@ -79,6 +88,8 @@ def validate(brief: Brief) -> tuple[list, list[Problem]]:
         out.append(Problem("walls", f"the walls stay square: {why}", "warning"))
     elif brief.void and (f := frame_of(brief)):
         out += [Problem("walls", f"the sharp corner at ({x:g}, {y:g}) is cut off and {m2:g} m2 stay unbuilt", "warning") for (x, y), m2 in f.cut]
+    if form_of(brief) not in (None, *FORMS):
+        out.append(Problem("form", f"circulation.form is one of {', '.join(FORMS)}, not {form_of(brief)}"))
     if brief.groups:
         out.append(Problem("sets_groups", "a brief has sets or groups, not both: groups are the wing template"))
     out += [p for p in _st.validate(brief) if p.code == "path"] + _aff.validate_site(brief) + _aff.validate(brief)
@@ -128,7 +139,7 @@ def _width(s: Space) -> float:
     return round(min(default_min_width(_area(s)), 0.9 * min(s.w, s.l)), 3)
 
 
-def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Start | None = None) -> tuple[Layout, list[Space], float, int]:
+def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Start | None = None, form: str | None = None) -> tuple[Layout, list[Space], float, int]:
     """One search, as a layout: the rooms, the circulation of every storey, the shafts."""
     f = frame_of(brief)                 # the search and the sliding see a board with right angles; the result is laid on the site at the end
     site = brief
@@ -139,6 +150,7 @@ def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Sta
         lat.area = [f.area(_pt._rect(lat.xs[x], lat.ys[y], lat.xs[x + 1], lat.ys[y + 1])) / 1e6 for y in range(lat.ny) for x in range(lat.nx)]
         lat.frame = f
     start = start or _start(brief, sets, 1000 * seed + i)
+    start = replace(start, form=form)
     asked = start.shafts
     n = start.lat.n
     moves = steps * sum(sum(g) for g in start.lat.ground)
@@ -180,26 +192,26 @@ def _tidy(brief: Brief, spaces: list[Space], n: int, H: float) -> Brief:
     keep = [c for c in brief.contacts if c[0] in names and c[1] in names]
     return Brief(name=brief.name, spaces=spaces, contacts=keep, door_pairs=[d for d in brief.door_pairs if d in keep], levels=n, level_height=H, site=brief.site, walls=brief.walls,
                  affinities=brief.affinities, void=brief.void, sets=brief.sets or [{"name": s.name, "any": [s.name]} for s in _sets.read(brief)[0]], expanded=True,
-                 circulation={"found": True, **{k: v for k, v in (brief.circulation or {}).items() if k == "doors"}})     # `Table.walk` reads doors by it
+                 circulation={"found": True, **{k: v for k, v in (brief.circulation or {}).items() if k in ("doors", "form")}})     # `Table.walk` reads doors by it
 
 
 def _try(args) -> tuple:
-    brief, sets, seed, steps, i, start = args
+    brief, sets, seed, steps, i, start, form = args
     grounds = storey_grounds(brief)
     H = float(brief.level_height or max(s.h for s in brief.spaces))
     try:
-        lay, spaces, bill, moves = _one(brief, sets, seed, steps, i, start)
+        lay, spaces, bill, moves = _one(brief, sets, seed, steps, i, start, form)
     except VolumeInvalid as e:
         return None, e.problems
     b = Building(_tidy(brief, spaces, len(grounds), H), sets, _layout.conform(lay, stacked=frame_of(brief) is not None), grounds, H, [], bill, seed, moves)
     ev = evaluate(b)
     hard = sum(not c["passed"] for c in ev["checks"].values())
     broken = sum(r["met"] is False for r in ev["sets"])
-    return (hard, broken, bill, i), b
+    return (hard, broken, _shape.coherence(b.brief, b.layout, 1000 * _clear(brief))["cost"], i), b
 
 
 def build(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS, workers: int = 1, start: _pt.Start | None = None) -> Building:
-    """The best of a batch of searches: fewest broken checks, then fewest broken sets, then the lowest bill. When even the best breaks a check or a whole set there is
+    """The best of a batch of searches: fewest broken checks, then fewest broken sets, then the most coherent (`shape.coherence`). When even the best breaks a check or a whole set there is
     another batch, up to `starts` searches. `start`: a plan to begin from (`carry`). The answer does not depend on `workers`."""
     sets, problems = validate(brief)
     wrong = [p for p in problems if p.severity == "error"]
@@ -209,7 +221,7 @@ def build(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS,
     pool = ProcessPoolExecutor(min(workers, BATCH)) if workers > 1 and starts > 1 else None
     try:
         for first in range(0, starts, BATCH):
-            jobs = [(brief, sets, seed, steps, i, start) for i in range(first, min(starts, first + BATCH))]
+            jobs = [(brief, sets, seed, steps, i, start, form_of(brief)) for i in range(first, min(starts, first + BATCH))]
             for g in pool.map(_try, jobs) if pool else map(_try, jobs):
                 (bad if g[0] is None else good).append(g)
             if any(g[0][:2] == (0, 0) for g in good):
@@ -222,6 +234,65 @@ def build(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS,
     b = min(good, key=lambda g: g[0])[1]
     b.warnings = [p for p in problems if p.severity != "error"]
     return b
+
+
+def let_go(brief: Brief) -> Brief:
+    """The brief without its drawn paths: their width stays, their course is for the search to find."""
+    if not brief.paths:
+        return brief
+    names = {s.name for s in brief.spaces}
+    circ = dict(brief.circulation or {})
+    circ["corridor"] = {"w": _clear(brief), **(circ.get("corridor") or {})}
+    known = lambda c: c[0] in names and c[1] in names  # noqa: E731
+    return replace(brief, paths=[], circulation=circ, contacts=[c for c in brief.contacts if known(c)], door_pairs=[c for c in brief.door_pairs if known(c)])
+
+
+def options(brief: Brief, seed: int = 0, k: int = 6, steps: int = STEPS, tries: int = TRIES, workers: int = 1) -> list[Building]:
+    """Several buildings for one brief, the most coherent of every form of circulation first. Only plans that pass everything are offered; when there is
+    none, the best that was found. A drawn path is let go. When the brief leaves the form open every form is looked for, and what comes out under another name counts under that name."""
+    brief = let_go(brief)
+    sets, problems = validate(brief)
+    wrong = [p for p in problems if p.severity == "error"]
+    if wrong:
+        raise VolumeInvalid(wrong)
+    forms = (form_of(brief),) * len(FAMILY) if form_of(brief) else FAMILY
+    jobs = [(brief, sets, seed, steps, i, None, forms[i % len(forms)]) for i in range(tries * len(forms))]
+    if workers > 1:
+        with ProcessPoolExecutor(workers) as pool:
+            found = list(pool.map(_try, jobs))
+    else:
+        found = [_try(j) for j in jobs]
+    good = sorted((g for g in found if g[0] is not None), key=lambda g: g[0])
+    if not good:
+        raise VolumeInvalid(found[0][1])
+    passed = [b for key, b in good if key[:2] == (0, 0)]
+    if not passed:
+        return [good[0][1]]
+    by: dict = {}
+    for b in passed:
+        by.setdefault(tuple(forms_of(b).values()), []).append(b)
+    out: list = []
+    seen: dict = {}
+    while by and len(out) < k:                  # the best of every form, then the next of every form that is really another plan
+        for name in list(by):
+            while by[name]:
+                b = by[name].pop(0)
+                pairs = _layout.Table(b.layout, conformed=True).pairs()
+                if all(len(pairs ^ q) >= UNLIKE * len(pairs | q) for q in seen.get(name, [])):
+                    seen.setdefault(name, []).append(pairs)
+                    out.append(b)
+                    break
+            if not by[name]:
+                del by[name]
+            if len(out) == k:
+                break
+    for b in out:
+        b.warnings = [p for p in problems if p.severity != "error"]
+    return out
+
+
+def forms_of(b: Building) -> dict[int, str]:
+    return _shape.of_layout(b.brief, b.layout)
 
 
 # ----------------------------------------------------------------------------- reading it
@@ -263,6 +334,9 @@ def checks(b: Building, t) -> dict[str, tuple[bool, str]]:
         out["shafts"] = (not askew, f"no rectangle of the size asked fits into {some(askew)}" if askew else "every stair and lift holds its rectangle")
         sharp = sorted((min(angles(_firm_corners(q.poly))), name) for name, q in L.items())
         out["corners"] = (sharp[0][0] >= 59.5, f"the sharpest corner has {sharp[0][0]:.0f} degrees ({sharp[0][1]})")
+    if form_of(brief):
+        other = {k: v for k, v in forms_of(b).items() if v != form_of(brief)}
+        out["form"] = (not other, "; ".join(f"storey {k} is {v}, not {form_of(brief)}" for k, v in other.items()) or f"every storey is {form_of(brief)}")
     grounds = {k: shapely.affinity.scale(g, 1000, 1000, origin=(0, 0)) for k, g in b.grounds.items()}
     H = to_mm(b.H)
     out_of = [n for n, q in L.items() for k in range(q.z0 // H, (q.z1 - 1) // H + 1) if q.poly.difference(grounds[k].buffer(2)).area > 100]
@@ -315,6 +389,8 @@ def describe(b: Building, ms: int = 0, checked: dict | None = None) -> dict:
     """`checked`: verdicts reached elsewhere, in place of `checks`."""
     t1 = time.perf_counter()
     ev = evaluate(b, checked)
+    ev["forms"] = forms_of(b)
+    ev["coherence"] = _shape.coherence(b.brief, b.layout, 1000 * _narrow(b))
     H = to_mm(b.H)
     n = len(b.grounds)
     m = lambda ring: [[x / 1000.0, y / 1000.0] for x, y in ring]  # noqa: E731

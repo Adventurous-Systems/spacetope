@@ -33,6 +33,8 @@ const useVolumeStore = create((set, get) => ({
   error: null,
   sketch: null,
   sketching: false,
+  options: [],            // several buildings for this brief, see findOptions
+  finding: false,
   editing: false,         // walls and corridors can be dragged; one storey, seen from above
   style: 'shift',         // what dragging a corridor's middle line does: shift | jog | bend
   adjust: true,           // the other walls make up for a drag
@@ -47,14 +49,14 @@ const useVolumeStore = create((set, get) => ({
   },
   loadFixture: async (name) => {
     const brief = await (await fetch(`/api/volume/fixtures/${name}`)).json();
-    set({ brief, origin: null, result: null, pins: [], scales: {}, selected: null, storey: null, sketch: null, error: null, ...plain });
+    set({ brief, origin: null, result: null, options: [], pins: [], scales: {}, selected: null, storey: null, sketch: null, error: null, ...plain });
     get().solve({ fresh: true });
   },
   /** An option of rooms, shown as it is. Resolves to false when it could not be opened. */
   openOption: async (jobId, index) => {
     try {
       const { brief, layout, result } = await post('/api/volume/from-option', { job_id: jobId, index });
-      set({ brief: { ...brief, name: `${brief.name} #${index}` }, origin: { index, layout, result }, result, seed: 0, pins: [], scales: {}, selected: null, storey: null,
+      set({ brief: { ...brief, name: `${brief.name} #${index}` }, origin: { index, layout, result }, result, options: [], seed: 0, pins: [], scales: {}, selected: null, storey: null,
             sketch: null, error: null, ...plain });
       return true;
     } catch (e) { set({ error: e.message }); return false; }
@@ -77,6 +79,25 @@ const useVolumeStore = create((set, get) => ({
   },
   setKind: (kind) => { set({ kind, selected: null, storey: null }); get().solve(kind === 'sets' ? { fresh: true } : { relax: false }); },
   setSeed: (seed) => { set({ seed, pins: [] }); if (!get().origin) get().solve({ fresh: true }); },      // from an option, only when asked
+  /** What form circulation should have; null leaves it open. A path the brief draws is let go. */
+  setForm: (form) => {
+    const { brief } = get(); const names = new Set(brief.spaces.map((q) => q.name));
+    const { form: _, ...rest } = brief.circulation || {};
+    const wide = brief.paths?.length ? { corridor: { w: Math.max(...brief.paths.map((q) => q.width || 0)), ...rest.corridor } } : {};
+    const circulation = { ...rest, ...wide, ...(form ? { form } : {}) };
+    set({ brief: { ...brief, circulation, paths: [], contacts: (brief.contacts || []).filter((c) => names.has(c[0]) && names.has(c[1])) }, kind: 'sets', selected: null, options: [], ...plain });
+    get().solve({ fresh: true });
+  },
+  findOptions: async () => {
+    const { brief, seed } = get();
+    set({ finding: true, error: null });
+    try {
+      const { options } = await post('/api/volume/options', { brief, seed });
+      if (get().brief === brief) { set({ options, kind: 'sets' }); get().showOption(0); }
+    } catch (e) { set({ error: e.message }); }
+    set({ finding: false });
+  },
+  showOption: (i) => set({ result: get().options[i], selected: null, storey: null, sketch: null, ...plain }),
   /** square, or follow: the walls take the directions of the site. */
   setWalls: (walls) => { set({ brief: { ...get().brief, walls }, selected: null }); get().solve({ fresh: true }); },
   select: (selected) => set({ selected }),

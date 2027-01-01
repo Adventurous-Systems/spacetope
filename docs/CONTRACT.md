@@ -58,6 +58,8 @@ the number stays. `site.boundary` and `site.setback`, which only that command re
 
 `sets` in a brief (2026-12-30) is additive in the same way as `groups`: read by `spacetope volume`, refused by `generate` with a sentence.
 
+`circulation: {form: ...}` in a brief (2026-12-31) is additive: `spacetope volume` reads it; `generate` lays the brief out as before and warns that the form is not read yet.
+
 `walls: follow` in a brief (2026-12-31) is additive: only `spacetope volume` reads it.
 
 `groups` in a brief (2026-12-30) is an additive section: a brief without it reads as before. `spacetope volume` reads it; `generate` refuses such a brief as

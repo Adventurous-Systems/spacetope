@@ -77,6 +77,17 @@
   "circulation": {
    "type": "object",
    "properties": {
+    "form": {
+     "enum": [
+      "straight",
+      "L",
+      "U",
+      "T",
+      "cross",
+      "tree",
+      "ring"
+     ]
+    },
     "corridor": {
      "type": "object",
      "required": [

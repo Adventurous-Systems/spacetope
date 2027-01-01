@@ -213,6 +213,8 @@ def validate_growth(brief: Brief) -> list[Problem]:
         problems.append(Problem("access_kind", f"circulation.access must be one of {', '.join(ACCESS)}, got {brief.access!r}"))
     if brief.grow is not None and brief.grow not in GROW:
         problems.append(Problem("grow", f"grow must be one of {', '.join(GROW)}, got {brief.grow!r}"))
+    if circ.get("form"):
+        problems.append(Problem("form", f"circulation.form ({circ['form']}) is read by volume only; here the brief is laid out without it", "warning"))
     if brief.grow == "core" and not (circ.get("stairs") or circ.get("lifts") or any(s.is_vertical for s in brief.spaces)):
         problems.append(Problem("grow", "grow: core starts from a stair or a lift, and the brief has none"))
     v = brief.order_variants
