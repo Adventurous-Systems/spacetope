@@ -15,10 +15,11 @@ places, a space goes to empty ground. Some of the last two are aimed: a space of
 """
 from __future__ import annotations
 
+import bisect
 import heapq
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import networkx as nx
 import shapely
@@ -37,13 +38,17 @@ HOME = 0.1                  # a unit that is no longer with the space it began w
 BEND = 0.05                 # per degree by which a wall turns where the site folds it: better a wall that ends there
 SOUR = 12.0                 # a corner of a room of 60 degrees; it is free from ACUTE on, and dearer when it is sharper
 ACUTE = 67.0
+WARM = 4.0                  # where a second search on smaller units begins, see `finer`
 REPAIRS = 9                 # short searches after the long one, while something important is not met
+RESHAPE = 3                 # and how many of them when only the form of circulation is not as asked
+SPARSE = (1.0, 0.6, 0.3)    # of their area: how large the spaces are when the first circulation is led through them
 AIR = 0                     # nobody's: outside the void, or not built
 
 AREA = 1.0                  # prices. AREA is for a space 10 % off, and grows with the square
 CORNER = 0.35
 WALL = 0.12
 THIN = 1.6
+NARROW = 25.0               # a space that nowhere has the width it asks: no wall can put that right
 PINCH = 5.0                 # a space that touches itself at a corner
 HALL = 0.55                 # per unit of circulation
 FAT = 1.2                   # four units of circulation in a square: a way is one unit wide, and a hall has to be worth it
@@ -180,6 +185,7 @@ class Plan:
         self.tall = [1] * self.N
         self.want = [0.0] * self.N
         self.wide = [False] * self.N
+        self.squares = [0] * self.N                 # two by two units of one space: there it has its width
         for r in rooms:
             i = self.ids[r.name]
             self.level[i], self.tall[i], self.want[i] = r.level, r.storeys, r.area
@@ -197,6 +203,8 @@ class Plan:
         self.folds: dict[int, tuple] = self._folds() if lat.frame else {}
         self.form: str | None = None        # the shape asked of the circulation of every storey, see `form_off`
         self.form_owed = [0.0] * (1 + lat.n)
+        self.kin: list[tuple[int, ...]] = [()] * self.N     # the spaces each one must touch: they need a storey in common
+        self.care = [1.0] * self.N          # how much an area counts: more for a space whose walls did not come right, see `again`
         self.home: list[int] | None = None          # who had each unit when the search began, if that is worth something
         self.bill = sum(self._off(a) for a in range(self.N))        # nobody has anything yet
 
@@ -344,7 +352,7 @@ class Plan:
         if not want:
             return HALL * self.area[a] / self.mean if 0 < a < self.first_shaft else 0.0
         x = abs(self.area[a] / self.tall[a] - want) / want * 10
-        return AREA * (x * x if x < 3 else 6 * x - 9)
+        return AREA * self.care[a] * (x * x if x < 3 else 6 * x - 9) + (NARROW if self.wide[a] and self.cells[a] and not self.squares[a] else 0.0)
 
     def _local(self, c: int) -> float:
         X = self.X
@@ -397,7 +405,13 @@ class Plan:
                 over[b * N + n] += 1
                 over[n * N + b] += 1
                 moved[b * N + n] = moved.get(b * N + n, 0) + 1
+        for q in (c, c - 1, c - self.X, c - self.X - 1):        # the squares c is part of
+            if own[q] == own[q + 1] == own[q + self.X] == own[q + self.X + 1]:
+                self.squares[a] -= 1
         own[c] = b
+        for q in (c, c - 1, c - self.X, c - self.X - 1):
+            if own[q] == own[q + 1] == own[q + self.X] == own[q + self.X + 1]:
+                self.squares[b] += 1
         if self.home and self.home[c] >= self.first_room:
             bill += HOME * ((b != self.home[c]) - (a != self.home[c]))
         self.cells[a].discard(c)
@@ -479,14 +493,18 @@ class Plan:
             return e + abs(forks - 1) + 0.5 * bends + (most != 4)
         return e + forks + abs(bends - {"straight": 0, "L": 1, "U": 2}[f])
 
-    def missing(self) -> bool:
-        """Is anything unmet that the plan should not go without?"""
-        return any(self.form_owed) or any(w.owed for w in self.wholes) or any(t.owed and t.price >= MUST for t in self.terms)
+    def missing(self, form: bool = True) -> bool:
+        """Is anything unmet that the plan should not go without? `form`: the form of circulation too."""
+        return form and any(self.form_owed) or any(w.owed for w in self.wholes) or any(t.owed and t.price >= MUST for t in self.terms)
 
     def recount(self) -> float:
         """The bill from nothing, for the tests: `put` must never drift from it."""
         q = Plan(self.lat, self.rooms, self.shafts)
         q.level, q.tall = list(self.level), list(self.tall)
+        for a in range(q.first_room, q.N):
+            q.bill -= q._off(a)
+            q.care[a] = self.care[a]
+            q.bill += q._off(a)
         for c, a in enumerate(self.own):
             if a:
                 q.put(c, a)
@@ -499,6 +517,18 @@ class Plan:
         return q.bill + HOME * moved
 
     # --- moving
+    def parts(self, *to: tuple[int, int]) -> bool:
+        """Would moving each space to its storey, [(space, storey), ...], leave more of those that must touch without a storey in common?"""
+        new = dict(to)
+        level, tall = self.level, self.tall
+        was = now = 0
+        for a, k in to:
+            for b in self.kin[a]:
+                m = new.get(b, level[b])
+                was += not (level[a] < level[b] + tall[b] and level[b] < level[a] + tall[a])
+                now += not (k < m + tall[b] and m < k + tall[a])
+        return now > was
+
     def joined(self, a: int, without=()) -> bool:
         """Is `a` in one piece on its first storey when it gives up `without`?"""
         if self.tall[a] > 1:
@@ -661,8 +691,8 @@ def _stand_shafts(p: Plan, sizes: list[tuple[float, float]], locked: set[int], r
                 locked.discard(c)
 
 
-def _grow(p: Plan, rooms: list[int], at: dict[int, tuple[float, float]]) -> None:
-    """The spaces grow from their bodies, the hungriest first, each time by the unit nearest to its middle."""
+def _grow(p: Plan, rooms: list[int], at: dict[int, tuple[float, float]], share: float = 1.0) -> None:
+    """The spaces grow from their bodies, the hungriest first, each time by the unit nearest to its middle, to this share of their area."""
     lat = p.lat
     xy = lambda c: ((lat.xs[c % p.A % p.X - 1] + lat.xs[c % p.A % p.X]) / 2000, (lat.ys[c % p.A // p.X - 1] + lat.ys[c % p.A // p.X]) / 2000)  # noqa: E731
 
@@ -680,7 +710,7 @@ def _grow(p: Plan, rooms: list[int], at: dict[int, tuple[float, float]]) -> None
             p.put(c + m * p.A, a)
     stuck: set[int] = set()
     while True:
-        hungry = [a for a in rooms if a not in stuck and p.area[a] / p.tall[a] < p.want[a] - 0.4 * p.mean]
+        hungry = [a for a in rooms if a not in stuck and p.area[a] / p.tall[a] < share * p.want[a] - 0.4 * p.mean]
         if not hungry:
             return
         a = min(hungry, key=lambda a: (p.area[a] / p.tall[a] / p.want[a], a))
@@ -695,9 +725,9 @@ def _grow(p: Plan, rooms: list[int], at: dict[int, tuple[float, float]]) -> None
             p.put(c + m * p.A, a)
 
 
-def _carve(p: Plan, rooms: list[int], hearts: list[tuple[float, float]]) -> None:
+def _carve(p: Plan, rooms: list[int], hearts: list[tuple[float, float]], oust: bool = False) -> None:
     """The first circulation: from the stair, or from the edge of a single storey, the cheapest way to every space, along walls sooner than
-    through rooms. The search then shortens and moves it."""
+    through rooms. The search then shortens and moves it. `oust`: a space of one unit that stands in the way goes, and `_grow` puts it down elsewhere."""
     N = p.N
     for k in range(p.lat.n):
         hall = 1 + k
@@ -748,12 +778,12 @@ def _carve(p: Plan, rooms: list[int], hearts: list[tuple[float, float]]) -> None
                         heapq.heappush(heap, (f + w, q))
             while end is not None and end in back:
                 a = p.own[end]
-                if a != hall and not (a and len(p.cells[a]) <= 1):
+                if a != hall and (oust or not (a and len(p.cells[a]) <= 1)):
                     p.put(end, hall)
                 end = back[end]
         # what the way cut in two keeps its larger part
         for a in base:
-            while p.tall[a] == 1 and not p.joined(a):
+            while p.tall[a] == 1 and p.cells[a] and not p.joined(a):
                 g = nx.Graph()
                 g.add_nodes_from(p.cells[a])
                 g.add_edges_from((c, c + d) for c in p.cells[a] for d in (1, p.X) if c + d in p.cells[a])
@@ -784,11 +814,11 @@ def mend(p: Plan, rng: random.Random) -> tuple[int, int] | None:
     return (a, b) if rng.random() < 0.7 else (b, a)
 
 
-def anneal(p: Plan, rng: random.Random, steps: int, hot: float = 8.0, cold: float = 0.08, aimed: float = 0.012) -> None:
-    """Leaves the cheapest plan it saw, the one it began with included. `aimed` is the share of moves that `mend` proposes."""
+def anneal(p: Plan, rng: random.Random, steps: int, hot: float = 8.0, cold: float = 0.08, aimed: float = 0.012, still: frozenset[int] = frozenset()) -> None:
+    """Leaves the cheapest plan it saw, the one it began with included. `aimed` is the share of moves that `mend` proposes. `still`: spaces that stay where they are."""
     own, D, free, locked = p.own, p.D, p.free, p.locked
     first, shaft = p.first_room, p.first_shaft
-    movable = [i for i in range(first, p.N)]
+    movable = [i for i in range(first, p.N) if i not in still]
     pinned = {p.ids[r.name] for r in p.rooms if r.pinned}
     best = (p.bill, list(own), list(p.level))
     n = len(free)
@@ -803,7 +833,7 @@ def anneal(p: Plan, rng: random.Random, steps: int, hot: float = 8.0, cold: floa
             trade = rng.sample(movable, 2)
         elif kind < 0.024 + aimed:                      # the same two moves, aimed at something that is not met
             pair = mend(p, rng)
-            if pair is None:
+            if pair is None or still and not still.isdisjoint(pair):
                 continue
             a, b = pair
             c = rng.choice(sorted(p.cells[b])) + D[int(rnd() * 4)]
@@ -822,7 +852,7 @@ def anneal(p: Plan, rng: random.Random, steps: int, hot: float = 8.0, cold: floa
             if c is None:
                 continue
             k = c // p.A - 1
-            if own[c] or k + p.tall[a] > p.lat.n or (k != p.level[a] and a in pinned):
+            if own[c] or k + p.tall[a] > p.lat.n or (k != p.level[a] and (a in pinned or p.parts((a, k)))):
                 continue
             ch = p.leap(a, c)
             if ch is None:
@@ -838,7 +868,7 @@ def anneal(p: Plan, rng: random.Random, steps: int, hot: float = 8.0, cold: floa
                 p.bill = was
         elif trade:
             a, b = trade
-            if p.tall[a] != p.tall[b] or (p.level[a] != p.level[b] and (a in pinned or b in pinned)) or not 0.45 < p.want[a] / p.want[b] < 2.2:
+            if p.tall[a] != p.tall[b] or (p.level[a] != p.level[b] and (a in pinned or b in pinned or p.parts((a, p.level[b]), (b, p.level[a])))) or not 0.45 < p.want[a] / p.want[b] < 2.2:
                 continue
             was = p.bill
             p.swap(a, b)
@@ -884,6 +914,25 @@ def anneal(p: Plan, rng: random.Random, steps: int, hot: float = 8.0, cold: floa
             if own[c] != best[1][c]:
                 p.put(c, best[1][c])
     p.bill = best[0]
+
+
+def again(p: Plan, k: int, care: set[int], rng: random.Random, steps: int, hot: float) -> None:
+    """Storey k searched again from where it is, warm, while the others stand still. `care`: spaces whose area counts three times from now on."""
+    for a in care:
+        if p.care[a] < 9:
+            p.bill -= p._off(a)
+            p.care[a] *= 3.0
+            p.bill += p._off(a)
+    free, there = p.free, {c for c in p.free if c // p.A == k + 1}
+    for c in free:
+        p.locked[c] = c not in there
+    p.free = [c for c in free if c in there]
+    try:
+        anneal(p, rng, steps * len(p.free), hot=hot, aimed=0.3, still=frozenset(a for a in range(p.first_room, p.N) if p.level[a] != k or p.tall[a] > 1))
+    finally:
+        p.free = free
+        for c in free:
+            p.locked[c] = False
 
 
 def drawn_units(brief: Brief, p: Plan) -> list[int]:
@@ -933,6 +982,8 @@ def terms_of(brief: Brief, sets: list, p: Plan) -> None:
     for a, b in brief.contacts:
         if a in ids and b in ids:
             p.ask(Term(MUST, ids[a], (ids[b],), "side"))
+            p.kin[ids[a]] += (ids[b],)
+            p.kin[ids[b]] += (ids[a],)
     north, hemi = _aff.site_of(brief)
     faces = (90.0, 270.0, 0.0, 180.0)                           # the bearings of +x, -x, +y, -y
     for f in _aff.expand(brief) if _aff.written(brief) else []:
@@ -972,6 +1023,8 @@ class Start:
     spans: dict[str, tuple[int, int]] = field(default_factory=dict)     # the first and last storey of a shaft that does not stand on all
     hot: float = 8.0
     form: str | None = None             # the shape asked of the circulation
+    stay: bool = True                   # a unit likes to stay with the space that `own` gives it to
+    fine: Lattice | None = None         # smaller units for a second search, see `finer`
 
 
 def _line(form: str, U: int, V: int, rng: random.Random) -> set[tuple[int, int]]:
@@ -1049,10 +1102,48 @@ def faithful(start: Start, pairs: list[tuple[str, str]], near: float = 0.35) -> 
     return sized and all(p.cells[a] and p.joined(a) for a in there) and all(p.side[p.ids[a] * p.N + p.ids[b]] for a, b in pairs)
 
 
+def finer(p: Plan, start: Start) -> Start | None:
+    """The plan on the smaller units of `start.fine`. Every row and column of units becomes one or more of them, so what touches goes on touching. A stair or lift gives the
+    rows it does not need to what stands beside it. None when a space would fall apart, which an oblique edge of the void can bring about."""
+    lat, old = start.fine, p.lat
+    col, row = ([bisect.bisect_right(was, (a + b) / 2) - 1 for a, b in zip(new, new[1:])] for new, was in ((lat.xs, old.xs), (lat.ys, old.ys)))
+    own = {(k, j * lat.nx + i): a for k in range(lat.n) for j in range(lat.ny) for i in range(lat.nx) if lat.ground[k][j * lat.nx + i] and (a := p.own[p.at(k, row[j], col[i])])}
+
+    def holds(w: float, l: float, i0: int, j0: int, i1: int, j1: int) -> bool:
+        x0, y0, x1, y1 = lat.xs[i0], lat.ys[j0], lat.xs[i1 + 1], lat.ys[j1 + 1]
+        for a, b in ((w, l), (l, w)):
+            wide, deep = lat.frame.holding(((x0 + x1) / 2000, (y0 + y1) / 2000), a, b) if lat.frame else (a, b)
+            if x1 - x0 >= 1000 * wide - 200 and y1 - y0 >= 1000 * deep - 200:
+                return True
+        return False
+    for s, (_, _, w, l) in enumerate(start.shafts):
+        a, more = p.first_shaft + s, True
+        while more:
+            more = False
+            spots = {(u % lat.nx, u // lat.nx) for (k, u), b in own.items() if b == a}
+            i0, j0, i1, j1 = min(i for i, _ in spots), min(j for _, j in spots), max(i for i, _ in spots), max(j for _, j in spots)
+            for dx, dy, box in ((-1, 0, (i0 + 1, j0, i1, j1)), (1, 0, (i0, j0, i1 - 1, j1)), (0, -1, (i0, j0 + 1, i1, j1)), (0, 1, (i0, j0, i1, j1 - 1))):
+                if box[0] > box[2] or box[1] > box[3] or not holds(w, l, *box):
+                    continue
+                gone = [(k, j * lat.nx + i, own.get((k, (j + dy) * lat.nx + i + dx)) if 0 <= i + dx < lat.nx and 0 <= j + dy < lat.ny else None)
+                        for i, j in spots if not (box[0] <= i <= box[2] and box[1] <= j <= box[3]) for k in range(lat.n) if own.get((k, j * lat.nx + i)) == a]
+                if any(b is not None and p.first_shaft <= b < p.first_room for _, _, b in gone):
+                    continue
+                for k, u, b in gone:
+                    if b is None:
+                        del own[(k, u)]
+                    else:
+                        own[(k, u)] = b
+                more = True
+                break
+    out = replace(start, lat=lat, fine=None, stay=False, hot=WARM, own={u: p.names[a] for u, a in own.items()}, rooms=[replace(r, level=p.level[p.ids[r.name]]) for r in p.rooms])
+    return out if faithful(out, [], math.inf) else None
+
+
 def search(brief: Brief, sets: list, start: Start, seed: int, steps: int) -> Plan:
     rng = random.Random(f"partition|{brief.name}|{seed}")
     p = _lay_down(start)
-    if start.own is not None:
+    if start.own is not None and start.stay:
         p.home = list(p.own)
     drawn = drawn_units(brief, p)
     rooms = [p.ids[r.name] for r in p.rooms]
@@ -1075,28 +1166,39 @@ def search(brief: Brief, sets: list, start: Start, seed: int, steps: int) -> Pla
             raise VolumeInvalid([Problem("path", f"the drawn paths are not joined to each other on storey {k}")])
     if start.form and start.own is None and not line:
         _begin_with(p, start.form, rng)
-    _grow(p, rooms, at)
-    _carve(p, rooms, hearts)
+    bare = list(p.own)
+    for share in SPARSE:                # full-grown spaces can leave no way through: then the way is led through smaller ones, and they grow after it
+        try:
+            _grow(p, rooms, at, share)
+            _carve(p, rooms, hearts, share < 1)
+            break
+        except VolumeInvalid:
+            if share == SPARSE[-1]:
+                raise
+            for c in p.free:
+                p.put(c, bare[c])
     _grow(p, rooms, at)
     p.free = [c for c in p.free if not p.locked[c]]
     terms_of(brief, sets, p)
     p.ask_form(start.form)
     anneal(p, rng, steps, hot=start.hot)
+
+    def back(bill: float, own: list[int], level: list[int]) -> None:
+        p.level[:] = level
+        for c in p.free:
+            if p.own[c] != own[c]:
+                p.put(c, own[c])
+        p.bill = bill
     for i in range(REPAIRS):            # warm, not hot: most of the plan stays while what is missing is looked for
-        if not p.missing():
+        if not p.missing() or i >= RESHAPE and not p.missing(form=False):
             break
         before = (p.bill, list(p.own), list(p.level))
         if any(t.owed and t.how == "side" and p.first_shaft <= t.a < p.first_room for t in p.terms):
             try:                        # a stair without circulation beside it: lead some there, and see what becomes of it
                 _carve(p, rooms, hearts)
-            except VolumeInvalid:
-                pass
+            except VolumeInvalid:       # with what it had led so far, circulation would be in pieces
+                back(*before)
         anneal(p, rng, steps // 3, hot=(5.0, 3.0)[i % 2], aimed=0.05)
         if p.bill > before[0] + 1e-9:
-            for a, k in enumerate(before[2]):
-                p.level[a] = k
-            for c in p.free:
-                if p.own[c] != before[1][c]:
-                    p.put(c, before[1][c])
-            p.bill = before[0]
+            back(*before)
     return p

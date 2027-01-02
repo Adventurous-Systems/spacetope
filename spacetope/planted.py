@@ -18,6 +18,8 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
+import shapely
+
 from .brief import Brief, Space
 from .solve.grid import Box, contact_area
 
@@ -287,54 +289,59 @@ def _row(x: int, y: int, length: int, depth: int, k: int, along: str, rng: rando
     return [(x + a, y, b - a, depth) if along == "x" else (x, y + a, depth, b - a) for a, b in zip(cuts, cuts[1:])]
 
 
+def _strips(shape: str, n: int, d: list[int], c: int) -> tuple[list[tuple], list[tuple], list[tuple]]:
+    """A storey of about n rooms on circulation of this shape, c wide: strips to be cut into rooms (x, y, length, depth, rooms, along), rooms that are not in a strip, and the
+    corridors. `d`: twelve depths of strips. The first strip lies at a corridor over its whole length."""
+    step = 3900
+    strips: list = []
+    plain: list = []
+    if shape == "straight":
+        k = n // 2
+        W = step * max(k, n - k)
+        strips = [(0, 0, W, d[0], k, "x"), (0, d[0] + c, W, d[1], n - k, "x")]
+        ways = [(0, d[0], W, c)]
+    elif shape == "L":              # along the bottom, then up at the right; rooms on both sides, the inner corner is one room's
+        k = max(2, n // 4)
+        W, up = step * (k + 1), step * k
+        strips = [(0, 0, W, d[0], k + 1, "x"), (0, d[0] + c, W - c, d[1], k, "x"), (W, 0, d[0] + c + up, d[2], k + 1, "y")]
+        over = d[0] + c + d[1]
+        rest = d[0] + c + up - over
+        if rest > 2400:
+            strips.append((W - c - d[3], over, rest, d[3], max(1, round(rest / step)), "y"))
+        ways = [(0, d[0], W, c), (W - c, d[0] + c, c, up)]
+    elif shape in ("T", "tree"):    # a street along the bottom, branches going up from it
+        m = 1 if shape == "T" else max(2, round(n / 7))
+        k = max(1, round((n - 2 * m - m) / (2 * m))) if m > 1 else max(2, round((n - 3) / 2))
+        up = step * k
+        x = 0
+        ways = []
+        for i in range(m):
+            a, b = d[2 * i], d[2 * i + 1]
+            strips += [(x, d[10] + c, up, a, k, "y"), (x + a + c, d[10] + c, up, b, k, "y")]
+            ways.append((x + a, d[10] + c, c, up))
+            x += a + c + b
+        strips.append((0, 0, x, d[10], max(2, round(x / step)), "x"))
+        ways.insert(0, (0, d[10], x, c))
+    elif shape == "ring":           # round a block of rooms in the middle
+        m = max(2, n // 5)
+        W, D = step * m, d[0]
+        X, Y = d[1] + c, d[2] + c
+        full = W + 2 * X
+        strips = [(X, Y, W, D, m, "x"), (0, 0, full, d[2], max(2, round(full / step)), "x"), (0, Y + D + c, full, d[3], max(2, round(full / step)), "x")]
+        plain = [(0, d[2], d[1], D + 2 * c), (X + W + c, d[2], d[1], D + 2 * c)]
+        ways = [(d[1], d[2], W + 2 * c, c), (X + W, Y, c, D), (d[1], Y + D, W + 2 * c, c), (d[1], Y, c, D)]
+    else:
+        raise ValueError(f"no such shape: {shape}")
+    return strips, plain, ways
+
+
 def plant_c(params: PlantedCParams | None = None, seed: int = 0) -> tuple[Brief, dict[str, Box]]:
     """Rooms on circulation of a known shape, every room at the circulation, and a share of the walls between rooms asked for. The brief lists the
     corridors as spaces with their contacts, for the box generators; `as_void` takes them out and gives the void."""
     p = params or PlantedCParams()
     rng = random.Random(f"c|{p.shape}|{p.rooms}|{p.rho}|{seed}")
-    c = int(p.corridor_w * 1000)
-    d = [int(rng.uniform(3600, 5000)) for _ in range(12)]
-    step = 3900
-    rooms: list = []
-    ways: list = []
-    if p.shape == "straight":
-        k = p.rooms // 2
-        W = step * max(k, p.rooms - k)
-        rooms = _row(0, 0, W, d[0], k, "x", rng) + _row(0, d[0] + c, W, d[1], p.rooms - k, "x", rng)
-        ways = [(0, d[0], W, c)]
-    elif p.shape == "L":            # along the bottom, then up at the right; rooms on both sides, the inner corner is one room's
-        k = max(2, p.rooms // 4)
-        W, up = step * (k + 1), step * k
-        rooms = _row(0, 0, W, d[0], k + 1, "x", rng) + _row(0, d[0] + c, W - c, d[1], k, "x", rng)
-        rooms += _row(W, 0, d[0] + c + up, d[2], k + 1, "y", rng)
-        over = d[0] + c + d[1]
-        rest = d[0] + c + up - over
-        if rest > 2400:
-            rooms += _row(W - c - d[3], over, rest, d[3], max(1, round(rest / step)), "y", rng)
-        ways = [(0, d[0], W, c), (W - c, d[0] + c, c, up)]
-    elif p.shape in ("T", "tree"):  # a street along the bottom, branches going up from it
-        n = 1 if p.shape == "T" else max(2, round(p.rooms / 7))
-        k = max(1, round((p.rooms - 2 * n - n) / (2 * n))) if n > 1 else max(2, round((p.rooms - 3) / 2))
-        up = step * k
-        x = 0
-        for i in range(n):
-            a, b = d[2 * i], d[2 * i + 1]
-            rooms += _row(x, d[10] + c, up, a, k, "y", rng) + _row(x + a + c, d[10] + c, up, b, k, "y", rng)
-            ways.append((x + a, d[10] + c, c, up))
-            x += a + c + b
-        rooms += _row(0, 0, x, d[10], max(2, round(x / step)), "x", rng)
-        ways.insert(0, (0, d[10], x, c))
-    elif p.shape == "ring":         # round a block of rooms in the middle
-        m = max(2, p.rooms // 5)
-        W, D = step * m, d[0]
-        X, Y = d[1] + c, d[2] + c
-        rooms = _row(X, Y, W, D, m, "x", rng)
-        full = W + 2 * X
-        rooms += _row(0, 0, full, d[2], max(2, round(full / step)), "x", rng) + _row(0, Y + D + c, full, d[3], max(2, round(full / step)), "x", rng)
-        rooms += [(0, d[2], d[1], D + 2 * c), (X + W + c, d[2], d[1], D + 2 * c)]
-        ways = [(d[1], d[2], W + 2 * c, c), (X + W, Y, c, D), (d[1], Y + D, W + 2 * c, c), (d[1], Y, c, D)]
-    else:
-        raise ValueError(f"no such shape: {p.shape}")
+    strips, plain, ways = _strips(p.shape, p.rooms, [int(rng.uniform(3600, 5000)) for _ in range(12)], int(p.corridor_w * 1000))
+    rooms = [q for s in strips for q in _row(*s, rng)] + plain
     rng.shuffle(rooms)
     pl = {f"way_{i}": Box(x, y, 0, w, l, H_MM) for i, (x, y, w, l) in enumerate(ways)}
     pl |= {f"r{i}": Box(x, y, 0, w, l, H_MM) for i, (x, y, w, l) in enumerate(rooms)}
@@ -352,11 +359,63 @@ def plant_c(params: PlantedCParams | None = None, seed: int = 0) -> tuple[Brief,
     return Brief(name=f"planted_c_{p.shape}_n{len(rooms)}_rho{int(p.rho * 100)}_s{seed}", spaces=spaces, contacts=[list(v) for v in asked]), pl
 
 
-def as_void(brief: Brief, pl: dict[str, Box], slack: float = 0.08) -> Brief:
-    """The same question for `volume`: areas and the contacts between rooms, in a rectangle a little larger than the planted plan. Nothing is said about circulation."""
-    W, L = (round(max(getattr(b, s) + getattr(b, e) for b in pl.values()) * (1 + slack) / 1000, 1) for s, e in (("x", "w"), ("y", "l")))
-    rooms = [n for n in pl if brief.space(n).program == "room"]
-    return Brief.from_dict({"name": brief.name, "level_height": H_MM / 1000,
-                            "void": {"blocks": [{"boundary": [[0, 0], [W, 0], [W, L], [0, L]], "levels": [0, 0]}]},
-                            "spaces": [{"name": n, "area": round(pl[n].w * pl[n].l / 1e6, 1)} for n in rooms],
-                            "contacts": [[a, b] for a, b in brief.contacts if a in rooms and b in rooms]})
+# --------------------------------------------------------------------------- family D
+
+@dataclass
+class PlantedDParams:
+    shape: str = "L"          # as in family C, the same on every storey
+    rooms: int = 14           # on every storey, about; a stair and a lift take the place of one
+    levels: int = 3
+    rho: float = 0.6          # share of the walls between rooms of one storey that are asked for
+    told: bool = False        # does the brief say on which storey a room stands?
+    corridor_w: float = 1.6
+    t: float = 0.10
+
+
+STAIR_MM, LIFT_MM = 3_000, 2_200        # along the corridor; as deep as the strip they stand in
+
+
+def plant_d(params: PlantedDParams | None = None, seed: int = 0) -> tuple[Brief, dict[str, Box]]:
+    """A building of several storeys: the same corridors on each, other rooms, a stair and from three storeys on a lift through all of them. The brief names no corridor: how people
+    get about is for the engine to find. Every storey has the same outline, so `as_void(..., outline=True)` gives a void that one plan fills."""
+    p = params or PlantedDParams()
+    rng = random.Random(f"d|{p.shape}|{p.rooms}|{p.levels}|{p.rho}|{seed}")
+    strips, plain, ways = _strips(p.shape, p.rooms, [int(rng.uniform(3600, 5000)) for _ in range(12)], int(p.corridor_w * 1000))
+    shafts: dict[str, tuple[int, int, int, int]] = {}
+    if p.levels > 1:
+        x, y, length, depth, k, along = strips[0]
+        at = 0
+        for name, run in (("stair", STAIR_MM), ("lift", LIFT_MM))[:1 if p.levels < 3 else 2]:
+            shafts[name] = (x + at, y, run, depth) if along == "x" else (x, y + at, depth, run)
+            at += run
+        strips[0] = (x + at, y, length - at, depth, max(1, round((length - at) / 3900)), along) if along == "x" else (x, y + at, length - at, depth, max(1, round((length - at) / 3900)), along)
+    rooms = [(k, q) for k in range(p.levels) for q in [q for s in strips for q in _row(*s, rng)] + plain]
+    rng.shuffle(rooms)
+    pl = {n: Box(x, y, 0, w, l, p.levels * H_MM) for n, (x, y, w, l) in shafts.items()}
+    pl |= {f"way_{k}_{i}": Box(x, y, k * H_MM, w, l, H_MM) for k in range(p.levels) for i, (x, y, w, l) in enumerate(ways)}
+    pl |= {f"r{i}": Box(x, y, k * H_MM, w, l, H_MM) for i, (k, (x, y, w, l)) in enumerate(rooms)}
+    both = [(a, b) for a, b, run in _touching_rooms({n: b for n, b in pl.items() if n[0] == "r"}) if run >= DOOR_RUN]
+    rng.shuffle(both)
+    spaces = [Space(name=f"r{i}", w=_nominal(pl[f"r{i}"].w, p.t, rng), l=_nominal(pl[f"r{i}"].l, p.t, rng), h=H_MM / 1000, tol=p.t,
+                    wishes={"level": k} if p.told and p.levels > 1 else {}) for i, (k, _) in enumerate(rooms)]
+    circ = {f"{kind}s": [{"name": kind, "w": w / 1000, "l": l / 1000}] for kind, (_, _, w, l) in shafts.items()}
+    name = f"planted_d_{p.shape}_{p.levels}x{len(rooms) // p.levels}_rho{int(p.rho * 100)}_{'told' if p.told else 'open'}_s{seed}"
+    return Brief(name=name, spaces=spaces, contacts=[list(c) for c in both[:round(p.rho * len(both))]], levels=p.levels, level_height=H_MM / 1000, circulation=circ or None), pl
+
+
+def as_void(brief: Brief, pl: dict[str, Box], slack: float = 0.08, outline: bool = False) -> Brief:
+    """The same question for `volume`: areas and the contacts between rooms, in a void a little larger than the planted plan. Nothing is said about corridors. The void is a rectangle,
+    or with `outline` the outline of the planted plan, which that plan fills to 1 / (1 + slack)^2."""
+    rooms = [n for n in pl if n[0] == "r" and brief.space(n).program == "room"]
+    if outline:
+        u = shapely.union_all([shapely.box(b.x, b.y, b.x1, b.y1) for b in pl.values() if b.z == 0])
+        ring = [[round(x * (1 + slack) / 1000, 2), round(y * (1 + slack) / 1000, 2)] for x, y in shapely.Polygon(u.exterior).simplify(1).exterior.coords[:-1]]
+    else:
+        W, L = (round(max(getattr(b, s) + getattr(b, e) for b in pl.values()) * (1 + slack) / 1000, 1) for s, e in (("x", "w"), ("y", "l")))
+        ring = [[0, 0], [W, 0], [W, L], [0, L]]
+    d = {"name": brief.name, "level_height": H_MM / 1000, "void": {"blocks": [{"boundary": ring, "levels": [0, (brief.levels or 1) - 1]}]},
+         "spaces": [{"name": n, "area": round(pl[n].w * pl[n].l / 1e6, 1), **({"wishes": {"level": brief.space(n).wishes["level"]}} if "level" in brief.space(n).wishes else {})} for n in rooms],
+         "contacts": [[a, b] for a, b in brief.contacts if a in rooms and b in rooms]}
+    if (brief.levels or 1) > 1:
+        d |= {"levels": brief.levels, "circulation": brief.circulation}
+    return Brief.from_dict(d)

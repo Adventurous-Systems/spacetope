@@ -361,7 +361,7 @@ def _volume_options(brief, args) -> int:
     rows = []
     for i, b in enumerate(found):
         r = gather.describe(b)
-        row = {"option": i, "ok": r["ok"], "forms": r["forms"], "coherence": r["coherence"], "failed": {k: c["detail"] for k, c in r["checks"].items() if not c["passed"]}}
+        row = {"option": i, "ok": r["ok"], "forms": r["forms"], "coherence": r["coherence"], "behind": r["behind"], "failed": {k: c["detail"] for k, c in r["checks"].items() if not c["passed"]}}
         if args.svg:
             p = Path(args.svg)
             row["svg"] = str(write_svg([r], p.with_name(f"{p.stem}_{i:02d}{p.suffix or '.svg'}")))

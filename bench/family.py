@@ -44,17 +44,17 @@ def briefs(what, seed=0):
                 yield volume.from_brief(Brief.from_path(p))
 
 
-def one(b):
+def one(b, workers=1):
     t0 = time.perf_counter()
     try:
-        found = gather.options(b, 0, 6)
+        found = gather.options(b, 0, 6, workers=workers)
     except Exception as e:  # noqa: BLE001 a refusal is a result here
         return {"brief": b.name, "why": f"{type(e).__name__}: {e}"[:200], "options": []}
     out = []
     asked = [c for c in gather.let_go(b).contacts]
     for x in found:
         r, t = gather.describe(x), Table(x.layout, conformed=True)
-        out.append({"ok": r["ok"], "forms": list(r["forms"].values()), "coherence": r["coherence"], "asked": len(asked), "met": sum(t.touch(*c)[0] >= 1100 for c in asked),
+        out.append({"ok": r["ok"], "forms": list(r["forms"].values()), "coherence": r["coherence"], "asked": len(asked), "met": sum(t.touch(*c)[0] >= 1100 for c in asked), "behind": len(r["behind"]),
                     "affinity": (r.get("affinity") or {}).get("score"), "failed": [k for k, c in r["checks"].items() if not c["passed"]], "kernel": cells.verify_layout(x.brief, x.layout).ok if r["ok"] else None, "plan": r})
     return {"brief": b.name, "s": round(time.perf_counter() - t0, 1), "options": out}
 
@@ -81,14 +81,14 @@ def one_rooms(job):
 def main():
     out = Path(sys.argv[1])
     rows = []
-    with ProcessPoolExecutor(int(sys.argv[3]) if len(sys.argv) > 3 else 6) as pool:
-        what, seed = sys.argv[2], int(sys.argv[4]) if len(sys.argv) > 4 else 0
-        jobs = list(briefs(what, seed))
-        for r in pool.map(one_rooms, [(b, seed) for b in jobs]) if what.startswith("rooms") else pool.map(one, jobs):
+    what, workers, seed = sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 6, int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    jobs = list(briefs(what, seed))
+    with ProcessPoolExecutor(workers) as pool:          # `rooms`: briefs side by side, one processor each. `volume`: one brief after another, its searches side by side, so the time is what an architect waits
+        for r in pool.map(one_rooms, [(b, seed) for b in jobs]) if what.startswith("rooms") else (one(b, workers) for b in jobs):
             rows.append(r)
             os = r["options"]
             print(f"{r['brief']:32}", r.get("s"), "s", sum(o["ok"] for o in os), "options", ["/".join(o["forms"]) for o in os], "contacts", [f"{o['met']}/{o['asked']}" for o in os][:1],
-                  "share", [round(o["coherence"]["share"], 2) for o in os], "failed", [o["failed"] for o in os if not o["ok"]], "kernel wrong", sum(o["kernel"] is False for o in os), r.get("why", ""), flush=True)
+                  "share", [round(o["coherence"]["share"], 2) for o in os], "failed", [o["failed"] for o in os if not o["ok"]], "behind another", [o.get("behind", 0) for o in os], "kernel wrong", sum(o["kernel"] is False for o in os), r.get("why", ""), flush=True)
             out.write_text(json.dumps(rows))
 
 
