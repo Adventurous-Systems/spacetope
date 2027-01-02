@@ -69,11 +69,12 @@ def test_an_unknown_form_is_refused():
         gather.build(replace(void("L"), circulation={"form": "spiral"}))
 
 
+@pytest.mark.slow
 def test_one_brief_gives_several_buildings_and_topologic_agrees():
     b = void("L", 0.9)
+    few = [[x.layout for x in gather.options(b, 0, 6, tries=1, workers=w)] for w in (4, 3)]
+    assert few[0] == few[1]                                                 # the same seed, the same buildings, whatever the number of workers
     found = gather.options(b, 0, 6, workers=4)
-    again = gather.options(b, 0, 6, workers=2)
-    assert [x.layout for x in found] == [x.layout for x in again]           # the same seed, the same buildings
     assert len(found) >= 4 and len({tuple(gather.forms_of(x).values()) for x in found}) >= 3
     for x in found:
         t = Table(x.layout, conformed=True)

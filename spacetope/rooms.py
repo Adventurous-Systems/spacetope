@@ -22,7 +22,7 @@ from .levels import assign_levels, envelope_mm, level_height_mm
 from .placement import Placement
 from .preverify import SIDES, missing_contacts, preverify
 from .solve import ways as _ways
-from .solve.beam import BeamParams
+from .solve.beam import BeamParams, beam_search
 from .solve.cpsat import CpsatParams, solve_cpsat
 from .solve.grid import contact_area
 from .solve.multilevel import beam_grown, beam_multilevel
@@ -39,6 +39,8 @@ TIGHTEN = 1.5           # and to draw the mended plan together
 MENDED = 3              # plans mended for every form the beam did not find
 EACH = 3                # plans kept of one arrangement
 WISHES = 0.25           # cost of missing every soft wish, in `coherence` cost: to meet a tenth more, a plan may give 2.5 % more of its floor to corridors
+WHOLE = 40              # spaces: a building of several storeys with more is only searched storey by storey
+ROOMY = 1.05            # an upper storey may be this much longer and deeper than the first
 LONGER = 0.3            # a written piece is as long as its rooms need; it may grow by this share and shrink by half
 
 
@@ -88,7 +90,7 @@ def asks(brief: Brief, seed: int = 0) -> list[tuple[str | None, Brief]]:
 
 def _on_levels(brief: Brief, seed: int) -> Brief:
     """Every space on its storey, so that all generators read the same brief; a corridor on a storey meets others by an opening (M15b)."""
-    levels = assign_levels(brief, seed)
+    levels = assign_levels(brief, seed, together=True)
     return replace(brief, spaces=[s if s.serves is not None else replace(s, wishes={**s.wishes, "level": levels[s.name]}) for s in brief.spaces])
 
 
@@ -231,6 +233,11 @@ def _wishes(brief: Brief, pl: Placement) -> float:
 def _beam(job) -> tuple[list[Plan], int, Placement | None]:
     """(plans that pass, and when there is none: what the best of the others lacks, and that one)."""
     _, brief, ways, seed = job
+    if ways and (brief.levels or 1) > 1 and not any(s.is_tall for s in brief.spaces) and not brief.envelope:
+        if good := _by_storey(job):
+            return good, 0, None
+        if len(brief.spaces) > WHOLE:
+            return [], 99, None
     if ways is None:
         found = beam_grown(brief, None, seed)
     else:
@@ -242,17 +249,62 @@ def _beam(job) -> tuple[list[Plan], int, Placement | None]:
     return [], near[0] if near else 99, found[near[1]] if near else None
 
 
-def _mend(args) -> list[Plan]:
+def _storey(brief: Brief, k: int) -> Brief:
+    """Storey k as a brief of its own. Stairs and lifts are in it with the storey they pass through; a wish that reaches to another storey is not."""
+    H = brief.level_height
+    within = lambda e: not ({e.get("rule"), e.get("kind"), *e} & {"stack", "same_level", "ground", "top"})  # noqa: E731
+    here = [replace(s, serves=(0, 0), h=H) if s.serves is not None else replace(s, wishes={**s.wishes, "level": 0}) for s in brief.spaces
+            if (s.serves[0] <= k <= s.serves[1] if s.serves is not None else int(s.wishes["level"]) == k)]
+    names = {s.name for s in here}
+    here = [replace(s, affinities=tuple(e for e in s.affinities if within(e))) if s.affinities else s for s in here]
+    return affinity.prune(replace(brief, name=f"{brief.name}_{k}", spaces=here, levels=1, envelope=None, affinities=[e for e in brief.affinities if within(e)],
+                                  contacts=[c for c in brief.contacts if set(c) <= names], door_pairs=[c for c in brief.door_pairs if set(c) <= names]), names)
+
+
+def _by_storey(job) -> list[Plan]:
+    """A building storey by storey: the first with its stairs, the others round the stairs of the first and inside its outline. Each is a brief of a dozen or two rooms, which the
+    beam and the exact solver manage; the whole at once is too much for both (M50 E)."""
+    form, brief, ways, seed = job
+    H = level_height_mm(brief)
+    shafts = [s.name for s in brief.spaces if s.is_shaft]
+    done: dict = {}
+    by = "beam"
+    for k in range(brief.levels or 1):
+        b = _storey(brief, k)
+        # the corridors stand over those of the first storey, which has moved and trimmed them, and beside its stairs
+        laid = {n: replace(done[m], z=0) if k else ways[n] for m, n in zip(_ways.pieces(brief, 0), _ways.pieces(brief, k), strict=True)}
+        held, limit, below = {}, None, None
+        if k:
+            first = [q for q in done.values() if q.z < H]
+            held = {n: replace(done[n], z=0, h=H) for n in shafts if n in {s.name for s in b.spaces}}
+            limit = {"w": round(ROOMY * max(q.x1 for q in first)), "l": round(ROOMY * max(q.y1 for q in first)), "h": H}
+            below = [replace(q, z=0, h=H) for q in first]
+        params = BeamParams(ways_meet=True, doors_ahead=True, ahead_tries=1)
+        found = beam_search(b, params, seed + 100 * k, spaces=[s for s in b.spaces if s.name not in laid and s.name not in held], fixed=laid | held, context=below, envelope=limit, height=H,
+                            normalise_output=not k, redim=False)
+        plans = _plans(b, found, "beam", seed)
+        if not plans:
+            near = min(found, key=lambda q: _faults(b, q), default=None)
+            plans, by = _mend(((form, replace(b, envelope=limit and {a: v / 1000 for a, v in limit.items()}), laid, seed), near, MEND), held), "cpsat"
+        if not plans:
+            return []
+        done |= {n: replace(q, z=q.z + k * H) for n, q in plans[0].placement.items() if n not in held}
+        if not k:
+            done |= {n: replace(done[n], h=(brief.space(n).serves[1] + 1) * H) for n in shafts}
+    return _plans(brief, [done], by, seed)
+
+
+def _mend(args, held: Placement | None = None) -> list[Plan]:
     """The exact solver on the same arrangement of corridors, begun from a plan of the beam that lacks a few walls. One worker and a deterministic
     budget: the same plan every time, and more of them than several workers find by the clock."""
     (_, brief, ways, seed), hint, budget = args
     p = CpsatParams(k=1, time_limit=budget, per_solve_max=budget, workers=1, deterministic=True, ways_meet=ways is not None, first_only=True)
-    first = solve_cpsat(brief, p, seed, hint=hint, ways=ways).placements
+    first = solve_cpsat(brief, p, seed, hint=hint, ways=ways, fixed=held).placements
     if not first:
         return []
     # the first plan is a loose one: a little longer draws it together
     p = replace(p, first_only=False, time_limit=TIGHTEN, per_solve_max=TIGHTEN)
-    return _plans(brief, solve_cpsat(brief, p, seed, hint=first[0], ways=ways).placements + first, "cpsat", seed)
+    return _plans(brief, solve_cpsat(brief, p, seed, hint=first[0], ways=ways, fixed=held).placements + first, "cpsat", seed)
 
 
 def _jobs(brief: Brief, seed: int, tries: int) -> list[tuple]:
@@ -283,6 +335,8 @@ def options(brief: Brief, seed: int = 0, k: int = 6, tries: int = TRIES, workers
         # the exact solver is slow: only for what the beam did not find, and there on the plans that lack least
         todo: dict = {}
         for (plans, lacks, near), job in zip(runs, jobs):
+            if near is None:                        # nothing to begin from: it was searched storey by storey, and mended there
+                continue
             n = brief.levels or 1
             what = (job[0],) * n if job[0] else (_ways.form(job[2]),) if job[2] else ()
             if not plans and what not in have and job[1].access != "graph" and mend > 0:

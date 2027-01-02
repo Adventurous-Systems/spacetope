@@ -489,9 +489,10 @@ def _ways_meet(m: cp_model.CpModel, brief: Brief, V: dict[str, _Vars], can_touch
 
 
 def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
-                hint: dict[str, Box] | None = None, ways: dict[str, Box] | None = None) -> CpsatResult:
+                hint: dict[str, Box] | None = None, ways: dict[str, Box] | None = None, fixed: dict[str, Box] | None = None) -> CpsatResult:
     """`hint`: a feasible placement (e.g. from the beam) used as a CP-SAT solution hint (warm start).
-    `ways`: corridors already laid (M50 C). Which way each runs and on which side of which other it ends is kept; where along it is free."""
+    `ways`: corridors already laid (M50 C). Which way each runs and on which side of which other it ends is kept; where along it is free.
+    `fixed`: spaces that stand where they are, as a stair of the storey below (M50 E)."""
     p = params or CpsatParams()
     t_start = time.perf_counter()
     levels = assign_levels(brief, seed)
@@ -545,6 +546,9 @@ def solve_cpsat(brief: Brief, params: CpsatParams | None = None, seed: int = 0,
         lits_by_pair[frozenset((a, b))] = lits
     if p.ways_meet:
         _ways_meet(m, brief, V, can_touch)
+    for n, b in (fixed or {}).items():
+        for var, at in ((V[n].x, b.x), (V[n].y, b.y), (V[n].w, b.w), (V[n].l, b.l)):
+            m.Add(var == at)
     for n, b in (ways or {}).items():
         if brief.space(n).w != brief.space(n).l:
             m.Add(V[n].rot == int((b.w >= b.l) != (brief.space(n).w >= brief.space(n).l)))

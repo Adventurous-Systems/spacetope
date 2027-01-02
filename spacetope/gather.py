@@ -6,6 +6,7 @@ own in the brief: what comes out as `circulation_<storey>` is what the spaces ne
 """
 from __future__ import annotations
 
+import random
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
@@ -34,6 +35,12 @@ CLEAR = 1.5             # m, the clear width of circulation when the brief gives
 STEPS = 900             # moves for every unit of the void
 BATCH = 4               # searches at a time; the best is kept, and when it passes everything there is no other batch
 STARTS = 12             # searches at most
+FULL = 0.5              # of the floor taken by spaces: in a fuller void a second search goes on with small units, so that a passage takes no more than it needs and a room is two units wide
+SMALL = 1.5             # m, the side of those
+FINE = 0.4              # moves for every one of them, as a share of `steps`
+ROOM = 15               # small units for every space: where spaces are large there are more, and the moves are shared out among them
+AGAIN = 8               # times a storey with a fault is searched again before it is left as it is
+OPEN = 4                # the same for one where a room has no door on circulation of its own
 FORMS = ("straight", "L", "U", "T", "cross", "tree", "ring")       # what `circulation: {form: ...}` may ask
 FAMILY = (None, "straight", "L", "T", "tree", "ring", "U")      # what `options` looks for when the brief leaves the form open
 TRIES = 4               # searches for each of them
@@ -110,7 +117,9 @@ def _start(brief: Brief, sets: list, seed: int, site: Brief | None = None) -> _p
     f = _st.prepare(b, seed)
     pos = _vol.relax(f, seed)
     grounds = storey_grounds(brief)
-    unit = _pt.unit_side([_width(s) for s in rooms], sum(g.area for g in grounds.values()))
+    ground, taken = sum(g.area for g in grounds.values()), sum(_area(s) * _vol.storeys_of(f, s) for s in rooms)
+    unit = _pt.unit_side([_width(s) for s in rooms], ground)
+    small = max(SMALL, _pt.unit_side([0.0], ground))
     must = {a.a: a.kind for a in _aff.expand(brief) if a.kind in ("ground", "top") and a.strength == "must"} if _aff.written(brief) else {}
     asked = []
     for s in rooms:
@@ -124,7 +133,9 @@ def _start(brief: Brief, sets: list, seed: int, site: Brief | None = None) -> _p
         area = _area(s)
         asked.append(_pt.Asked(s.name, area, _width(s), st, max(0, min(n - st, lv)), pinned, s.wishes.get("via"), s.program == "room", pos[s.name][:2]))
     f = frame_of(site) if site else None
-    return _pt.Start(_pt.lattice(grounds, unit, (f.xs, f.ys) if f else ((), ())), asked, _shafts(brief, n))
+    also = (f.xs, f.ys) if f else ((), ())
+    fine = _pt.lattice(grounds, small, also) if taken > FULL * ground and small < unit - 0.1 else None
+    return _pt.Start(_pt.lattice(grounds, unit, also), asked, _shafts(brief, n), fine=fine)
 
 
 def _area(s: Space) -> float:
@@ -138,22 +149,81 @@ def _width(s: Space) -> float:
     return round(min(default_min_width(_area(s)), 0.9 * min(s.w, s.l)), 3)
 
 
-def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Start | None = None, form: str | None = None) -> tuple[Layout, list[Space], float, int]:
-    """One search, as a layout: the rooms, the circulation of every storey, the shafts."""
+def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Start | None = None, form: str | None = None) -> tuple[Building, dict, int]:
+    """One search, as a building with its faults (`faults`): the rooms, the circulation of every storey, the shafts. A storey with a fault is searched again while the others stand
+    still, so that one room that did not come right does not cost a whole building."""
     f = frame_of(brief)                 # the search and the sliding see a board with right angles; the result is laid on the site at the end
-    site = brief
+    site, grounds = brief, storey_grounds(brief)
     if f:
         brief = squared(brief, f)
         start = _start(brief, sets, 1000 * seed + i, site)
-        lat = start.lat
-        lat.area = [f.area(_pt._rect(lat.xs[x], lat.ys[y], lat.xs[x + 1], lat.ys[y + 1])) / 1e6 for y in range(lat.ny) for x in range(lat.nx)]
-        lat.frame = f
+        for lat in (start.lat, start.fine):
+            if lat:
+                lat.area = [f.area(_pt._rect(lat.xs[x], lat.ys[y], lat.xs[x + 1], lat.ys[y + 1])) / 1e6 for y in range(lat.ny) for x in range(lat.nx)]
+                lat.frame = f
     start = start or _start(brief, sets, 1000 * seed + i)
     start = replace(start, form=form)
+    p, start, moves = _searched(brief, sets, start, 1000 * seed + i, steps)
+    b = _walls(brief, site, sets, p, start, f, grounds, seed, moves)
+    wrong, shut = faults(b), behind(b)
+    rng = random.Random(f"again|{brief.name}|{1000 * seed + i}")
+    tried: dict[int, int] = {}          # storey -> searches since the building last got better
+    while True:
+        names, most = (wrong, AGAIN) if wrong else (shut, OPEN)
+        where = {n: p.level[p.ids[n]] for n in names if n in p.ids and p.tall[p.ids[n]] == 1}
+        left = [k for k in sorted(set(where.values())) if tried.get(k, 0) < most]
+        if not left:
+            return b, wrong, moves
+        k = min(left, key=lambda k: tried.get(k, 0))
+        if p.form and not form_of(site):        # a form that only `options` is after has shaped the search; a repair does not hold on to it
+            p.ask_form(None)
+        own = list(p.own)
+        _pt.again(p, k, {p.ids[n] for n, at in where.items() if at == k and p.ids[n] >= p.first_room} if wrong else set(), rng, int(steps // 2 * _few(start)), (3.0, 5.0)[tried.get(k, 0) % 2])
+        new = _walls(brief, site, sets, p, start, f, grounds, seed, moves)
+        now, hid = faults(new), behind(new)
+        better = sum(wrong.values()) - sum(now.values())
+        if not wrong and not now:       # only then do rooms without a door of their own count
+            better = len(shut) - len(hid)
+        tried[k] = 0 if better > 0 else tried.get(k, 0) + 1
+        if better >= 0:
+            if wrong and not now:
+                tried = {}
+            b, wrong, shut = new, now, hid
+        else:
+            for c in p.free:
+                if p.own[c] != own[c]:
+                    p.put(c, own[c])
+
+
+def _few(start: _pt.Start) -> float:
+    return min(1.0, ROOM * len(start.rooms) / max(1, sum(map(sum, start.lat.ground))))
+
+
+def _searched(brief: Brief, sets: list, start: _pt.Start, seed: int, steps: int) -> tuple[_pt.Plan, _pt.Start, int]:
+    """Large units first, which find the arrangement, then small ones, which fit: (the plan, what its search began with, moves). Where a void is too full to begin with large
+    units, only the small ones."""
+    units = lambda s: sum(sum(g) for g in s.lat.ground)  # noqa: E731
+    try:
+        p = _pt.search(brief, sets, start, seed, steps * units(start))
+    except VolumeInvalid:
+        if not start.fine:
+            raise
+        start = replace(start, lat=start.fine, fine=None)
+        return _pt.search(brief, sets, start, seed, steps * units(start)), start, steps * units(start)
+    second = start.fine and _pt.finer(p, start)
+    if second:
+        try:
+            more = int(steps * FINE * units(second) * _few(second))
+            return _pt.search(brief, sets, second, seed, more), second, steps * units(start) + more
+        except VolumeInvalid:
+            pass
+    return p, start, steps * units(start)
+
+
+def _walls(brief: Brief, site: Brief, sets: list, p: _pt.Plan, start: _pt.Start, f, grounds: dict, seed: int, moves: int) -> Building:
+    """The units of a search as a building: the walls slide until the areas are right."""
     asked = start.shafts
     n = start.lat.n
-    moves = steps * sum(sum(g) for g in start.lat.ground)
-    p = _pt.search(brief, sets, start, 1000 * seed + i, moves)
     spec = door_spec(brief)
     spare = 20 if f else 10             # two walls rounded to a centimetre come at most one nearer; on a slanted site the board bends too
     door = 1000 * (spec["room"]["w"] + 2 * spec["jamb"]) + spare
@@ -183,7 +253,8 @@ def _one(brief: Brief, sets: list, seed: int, steps: int, i: int, start: _pt.Sta
     for name, prog, sw, sl in asked:
         spaces.append(Space(name, w=sw, l=sl, h=H * p.tall[p.ids[name]] / 1000, program=prog,
                             serves=(p.level[p.ids[name]], p.level[p.ids[name]] + p.tall[p.ids[name]] - 1), wishes={"generated": True}))
-    return lay, spaces, p.bill, moves
+    H = float(site.level_height or max(s.h for s in site.spaces))
+    return Building(_tidy(site, spaces, len(grounds), H), sets, _layout.conform(lay, stacked=f is not None), grounds, H, [], p.bill, seed, moves)
 
 
 def _tidy(brief: Brief, spaces: list[Space], n: int, H: float) -> Brief:
@@ -197,17 +268,14 @@ def _tidy(brief: Brief, spaces: list[Space], n: int, H: float) -> Brief:
 
 def _try(args) -> tuple:
     brief, sets, seed, steps, i, start, form = args
-    grounds = storey_grounds(brief)
-    H = float(brief.level_height or max(s.h for s in brief.spaces))
     try:
-        lay, spaces, bill, moves = _one(brief, sets, seed, steps, i, start, form)
+        b = _one(brief, sets, seed, steps, i, start, form)[0]
     except VolumeInvalid as e:
         return None, e.problems
-    b = Building(_tidy(brief, spaces, len(grounds), H), sets, _layout.conform(lay, stacked=frame_of(brief) is not None), grounds, H, [], bill, seed, moves)
     ev = evaluate(b)
     hard = sum(not c["passed"] for c in ev["checks"].values())
     broken = sum(r["met"] is False for r in ev["sets"])
-    return (hard, broken, _shape.coherence(b.brief, b.layout, 1000 * _clear(brief))["cost"], i), b
+    return (hard, broken, _shape.coherence(b.brief, b.layout, 1000 * _clear(brief))["cost"] + len(behind(b)) / max(1, len(b.brief.spaces)), i), b
 
 
 def build(brief: Brief, seed: int = 0, steps: int = STEPS, starts: int = STARTS, workers: int = 1, start: _pt.Start | None = None) -> Building:
@@ -280,6 +348,56 @@ def forms_of(b: Building) -> dict[int, str]:
 
 # ----------------------------------------------------------------------------- reading it
 
+def _lost(b: Building, t) -> list[tuple[str, str]]:
+    """Contacts without a wall as wide as a door and its jambs."""
+    spec = door_spec(b.brief)
+    need = to_mm(spec["room"]["w"] + 2 * spec["jamb"])
+    return [(x, y) for x, y in b.brief.contacts if x in t.layout and y in t.layout and t.touch(x, y)[0] < need]
+
+
+def _out_of_band(b: Building) -> list[tuple[str, str]]:
+    """Rooms more than a tenth off their area, or too narrow everywhere: the room, and what is wrong in words."""
+    off = []
+    for s in b.brief.spaces:
+        if s.program != "room" or s.name not in b.layout:
+            continue
+        q, want = b.layout[s.name], _area(s)
+        if abs(q.area / 1e6 - want) > AREA_BAND * want:
+            off.append((s.name, f"{s.name} is {q.area / 1e6:.1f} m2, {want:g} asked"))
+        if q.poly.buffer(-(to_mm(_width(s)) / 2 - 12)).is_empty:
+            off.append((s.name, f"{s.name} is narrower than {_width(s):g} m everywhere"))
+    return off
+
+
+def _tight(b: Building) -> list[str]:
+    join = "round" if _layout.slanted(b.layout) else "mitre"    # a disc as wide as asked passes; where walls meet at a slant the tip of a mitre lies much farther out
+    return [s.name for s in b.brief.spaces if s.program == "corridor" and s.name in b.layout
+            and b.layout[s.name].poly.buffer(-(500 * _narrow(b) - 12), join_style=join).geom_type != "Polygon"]
+
+
+def behind(b: Building, t=None) -> list[str]:
+    """Rooms entered only through a room the brief wants beside them, though it does not say so (`via`). Allowed, but circulation is then short at their expense: such plans come later."""
+    walk = (t or _layout.Table(b.layout, conformed=True)).walk(b.brief)
+    halls = {s.name for s in b.brief.spaces if s.is_circulation and s.name in b.layout}
+    return [s.name for s in b.brief.spaces if halls and s.program == "room" and s.name in walk and not s.wishes.get("via") and halls.isdisjoint(walk[s.name])]
+
+
+def faults(b: Building) -> dict[str, int]:
+    """Space -> how much is wrong with it that another search of its storey could put right. Two that lack a wall count once, for the first."""
+    t = _layout.Table(b.layout, conformed=True)
+    out: dict[str, int] = {}
+    for name in [x for x, _ in _lost(b, t)] + [x for x, _ in _out_of_band(b)] + _tight(b):
+        out[name] = out.get(name, 0) + 1
+    walk = t.walk(b.brief)
+    halls = [s.name for s in b.brief.spaces if s.is_circulation and s.name in b.layout]
+    if halls:
+        way = nx.node_connected_component(walk, halls[0]) if halls[0] in walk else set()
+        for name in b.layout:
+            if name not in way:
+                out[name] = out.get(name, 0) + 1
+    return out
+
+
 def checks(b: Building, t) -> dict[str, tuple[bool, str]]:
     from .cells import precheck
     L, brief = t.layout, b.brief
@@ -288,22 +406,12 @@ def checks(b: Building, t) -> dict[str, tuple[bool, str]]:
     spec = door_spec(brief)
     need = to_mm(spec["room"]["w"] + 2 * spec["jamb"])
     walk = t.walk(brief)
-    lost = [f"{x}–{y}" for x, y in brief.contacts if x in L and y in L and t.touch(x, y)[0] < need]
+    lost = [f"{x}–{y}" for x, y in _lost(b, t)]
     out["required_contacts"] = (not lost, f"no wall a door wide between {some(lost)}" if lost else "ok")
-    off = []
-    for s in brief.spaces:
-        if s.program != "room" or s.name not in L:
-            continue
-        a, want = L[s.name].area / 1e6, _area(s)
-        if abs(a - want) > AREA_BAND * want:
-            off.append(f"{s.name} is {a:.1f} m2, {want:g} asked")
-        if L[s.name].poly.buffer(-(to_mm(_width(s)) / 2 - 12)).is_empty:
-            off.append(f"{s.name} is narrower than {_width(s):g} m everywhere")
+    off = [text for _, text in _out_of_band(b)]
     out["bands"] = (not off, some(off) or "areas within 10 %, no room narrower than it asks")
     framed = _layout.slanted(L)              # by its site, or because a corridor was bent by hand
-    join = "round" if framed else "mitre"       # a disc as wide as asked passes; where walls meet at a slant the tip of a mitre lies much farther out
-    tight = [s.name for s in brief.spaces if s.program == "corridor" and s.name in L
-             and (e := L[s.name].poly.buffer(-(500 * _narrow(b) - 12), join_style=join)).geom_type != "Polygon"]
+    tight = _tight(b)
     out["clear_width"] = (not tight, f"narrower than {_narrow(b):g} m somewhere: {some(tight)}" if tight else "ok")
     circ = [s.name for s in brief.spaces if s.is_circulation and s.name in L]
     out["way_in"] = (any(t.outside(n) >= need for n in circ if L[n].z0 == 0), "circulation on the ground floor reaches the outside")
@@ -354,7 +462,7 @@ def overhang(b: Building) -> list[dict]:
 def evaluate(b: Building, checked: dict | None = None) -> dict:
     t = _layout.Table(b.layout, conformed=True)
     ch = checked or checks(b, t)
-    out = {"scores": _layout.scores(b.brief, t), "checks": {k: {"passed": bool(p), "detail": d} for k, (p, d) in ch.items()},
+    out = {"behind": behind(b, t), "scores": _layout.scores(b.brief, t), "checks": {k: {"passed": bool(p), "detail": d} for k, (p, d) in ch.items()},
            "ok": all(p for p, _ in ch.values()), "sets": _sets.report(b.brief, b.sets, t)}
     if _aff.written(b.brief):
         out["affinity"] = _layout.affinity(b.brief, t)

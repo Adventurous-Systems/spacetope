@@ -22,9 +22,10 @@ def envelope_mm(brief: Brief) -> dict[str, int] | None:
     return {k: to_mm(float(v)) for k, v in brief.envelope.items()}
 
 
-def assign_levels(brief: Brief, seed: int = 0) -> dict[str, int]:
+def assign_levels(brief: Brief, seed: int = 0, together: bool = False) -> dict[str, int]:
     """Level per floor-bound space. Shafts (stairs and lifts with `serves`) have a span instead and are
-    not in the result; see `shafts` and `shafts_on`. A tall room (M43) is, with the lowest level it stands on."""
+    not in the result; see `shafts` and `shafts_on`. A tall room (M43) is, with the lowest level it stands on.
+    `together`: rooms with a contact share a level (M50 E). Off by default: the stored plans of the beam were made without it."""
     n = brief.levels or 1
     rng = random.Random(seed)
     lv: dict[str, int] = {}
@@ -44,6 +45,8 @@ def assign_levels(brief: Brief, seed: int = 0) -> dict[str, int]:
             for m in grp:
                 same[m] = grp
         _share_levels(lv, same, brief)
+    if together:
+        _with_their_contacts(same, brief)
     for program in ("stair", "elevator", "corridor"):
         group = sorted(s.name for s in brief.spaces if s.program == program and s.name not in lv and not s.is_shaft)
         for i, name in enumerate(group):
@@ -65,7 +68,7 @@ def assign_levels(brief: Brief, seed: int = 0) -> dict[str, int]:
             area[kk] += s.nominal_mm("w") * s.nominal_mm("l")
     rest = [s for s in brief.spaces if s.name not in lv and not s.is_shaft]
     rng.shuffle(rest)
-    rest.sort(key=lambda s: -(s.w * s.l))
+    rest.sort(key=lambda s: -sum(brief.space(m).w * brief.space(m).l for m in same.get(s.name, (s.name,))) if together else -(s.w * s.l))
     for s in rest:
         k = min(area, key=lambda kk: area[kk])
         if s.name in lv:              # placed with its `same_level` group
@@ -77,6 +80,18 @@ def assign_levels(brief: Brief, seed: int = 0) -> dict[str, int]:
                 lv[m] = k
                 area[k] += brief.space(m).nominal_mm("w") * brief.space(m).nominal_mm("l")
     return lv
+
+
+def _with_their_contacts(same: dict[str, set[str]], brief: Brief) -> None:
+    """Adds to the groups of one level the rooms that must touch, as long as a group still fits on a level."""
+    size = {s.name: s.w * s.l for s in brief.spaces if s.program == "room" and not s.is_shaft and not s.is_tall}
+    most = sum(size.values()) / (brief.levels or 1)
+    for a, b in brief.contacts:
+        if a in size and b in size and b not in same.get(a, ()):
+            grp = same.get(a, {a}) | same.get(b, {b})
+            if sum(size.get(m, 0.0) for m in grp) <= most:
+                for m in grp:
+                    same[m] = grp
 
 
 def _level_rules(brief: Brief) -> dict | None:

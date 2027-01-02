@@ -198,7 +198,9 @@ export default function VolumeCanvas() {
           {s.options.map((o, i) => (
             <button key={i} className={s.result?.option === i ? 'primary' : ''} onClick={() => s.showOption(i)} data-testid={`option-${i}`}>
               <Thumb option={o} />
-              <span>{[...new Set(Object.values(o.forms))].join(' / ')} · {Math.round(100 * o.coherence.share)} %{o.ok ? '' : ' · fails a check'}</span>
+              <span title={o.behind?.length ? `entered through the room beside it: ${o.behind.join(', ')}` : undefined}>
+                {[...new Set(Object.values(o.forms))].join(' / ')} · {Math.round(100 * o.coherence.share)} %{o.behind?.length ? ` · ${o.behind.length} behind another` : ''}{o.ok ? '' : ' · fails a check'}
+              </span>
             </button>
           ))}
         </div>

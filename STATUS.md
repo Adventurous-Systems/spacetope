@@ -83,6 +83,10 @@ as duplicates, so a brief can return fewer distinct options.
 2026-12-31, M50 A and B: several coherent buildings from one adjacency brief in `volume` (`gather.options`, `shape.py`, `circulation: {form: ...}`), measured on briefs with a known
 answer (`planted.plant_c`). `rooms` is next: `beam` misses corridors where circulation has several pieces, `cpsat` does not. Plan: `docs/M50.md`.
 
+2027-01-02, M50 E: larger and fuller briefs, 24 to 60 rooms on one to three storeys in voids nine tenths full (`planted.plant_d`, `bench/larger.py`). `volume` searches on large units, then on
+small ones, and repairs one storey at a time: 30 of 30 briefs it had not seen (before: 2 of 24 of the same kind). `rooms` solves storey after storey: 29 of 30 (before: none of several storeys). All 17 briefs of
+`fixtures/volume/` pass now. `dual` (D) is not needed for keeping contacts. Limits in `docs/M50.md`.
+
 2027-01-01, M50 C: the same for the engine of boxes (`rooms.py`, `solve/ways.py`, generator `forms`): the corridor pieces are arranged first, the beam places the rooms, `cpsat` mends what
 the beam misses. 44 of 45 planted briefs (beam alone: 19), two to six forms where the brief leaves the form open. Next: M50 E, then D.
 
